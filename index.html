@@ -1,0 +1,651 @@
+<!DOCTYPE html>
+<html lang="es" data-theme="day">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#8B3A2B" />
+  <meta name="description" content="ExLibris — Tu diario personal de lectura multiplataforma con autocompletado inteligente." />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <title>ExLibris — Diario de Lectura</title>
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="apple-touch-icon" href="./icons/icon.svg" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Sidebar (Desktop & Tablet) -->
+    <aside class="sidebar" aria-label="Navegación principal">
+      <div class="brand">
+        <img src="./icons/icon.svg" alt="Logo ExLibris" class="brand-logo" />
+        <div>
+          <span class="brand-title">ExLibris</span>
+          <span class="brand-sub">Diario de Lectura</span>
+        </div>
+      </div>
+
+      <nav class="nav-list">
+        <button class="nav-item active" data-view="dashboard">
+          <span class="nav-icon" aria-hidden="true">📖</span>
+          <span>Inicio</span>
+        </button>
+        <button class="nav-item" data-view="library">
+          <span class="nav-icon" aria-hidden="true">🏛️</span>
+          <span>Mi Biblioteca</span>
+          <span class="nav-badge" id="badgeTotalBooks">0</span>
+        </button>
+        <button class="nav-item" data-view="stats">
+          <span class="nav-icon" aria-hidden="true">📈</span>
+          <span>Estadísticas</span>
+        </button>
+        <button class="nav-item" data-view="settings">
+          <span class="nav-icon" aria-hidden="true">⚙️</span>
+          <span>Datos y Ajustes</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-goal-card" id="sidebarGoalCard">
+        <div class="goal-header">
+          <span class="goal-label">Meta <span id="sidebarGoalYear">2026</span></span>
+          <span class="goal-fraction" id="sidebarGoalFraction">0 / 24</span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="sidebarGoalBar" style="width: 0%"></div>
+        </div>
+        <p class="goal-pace" id="sidebarGoalPace">Empieza tu primer libro</p>
+      </div>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-sync-status" id="sidebarSyncStatus">☁️ Solo local</div>
+        <button class="btn btn-ghost btn-sm w-full" id="themeToggleBtn" title="Cambiar entre Papel Marfil y Lectura Nocturna">
+          <span id="themeIcon">🌙</span>
+          <span id="themeLabel">Lectura Nocturna</span>
+        </button>
+        <button class="btn btn-primary btn-sm w-full hidden" id="installPwaBtn">
+          📲 Instalar App
+        </button>
+      </div>
+    </aside>
+
+    <!-- Main Area -->
+    <div class="main-wrapper">
+      <!-- Top Quick-Add & Search Header -->
+      <header class="topbar">
+        <div class="mobile-brand">
+          <img src="./icons/icon.svg" alt="" class="brand-logo-sm" />
+          <span class="brand-title-sm">ExLibris</span>
+        </div>
+
+        <div class="quick-search-wrap" id="quickSearchWrap">
+          <div class="quick-search-box">
+            <span class="search-icon" aria-hidden="true">🔍</span>
+            <input
+              type="text"
+              id="quickApiInput"
+              placeholder="Añadir automático: título, autor, ISBN o enlace de Casa del Libro / Amazon..."
+              autocomplete="off"
+              aria-label="Buscar libro por título, autor o ISBN para añadir"
+            />
+            <button type="button" class="icon-btn clear-input-btn hidden" id="clearQuickApiBtn" title="Limpiar búsqueda" aria-label="Limpiar búsqueda">✕</button>
+            <span class="spinner hidden" id="quickApiSpinner" aria-hidden="true"></span>
+            <button class="icon-btn" id="scanIsbnBtn" title="Escanear código de barras ISBN con cámara" aria-label="Escanear ISBN">
+              📷
+            </button>
+          </div>
+          <div class="quick-results hidden" id="quickApiResults" role="listbox"></div>
+        </div>
+
+        <div class="topbar-actions">
+          <button class="btn btn-primary" id="openAddModalBtn" title="Atajo: tecla N">
+            <span>+ Nuevo libro</span>
+          </button>
+          <button class="icon-btn mobile-theme-btn" id="mobileThemeBtn" title="Cambiar tema" aria-label="Cambiar tema">
+            🌙
+          </button>
+        </div>
+      </header>
+
+      <!-- Main Content Views -->
+      <main class="content-area">
+        <!-- Welcome / Empty State Banner -->
+        <section class="welcome-banner hidden" id="welcomeBanner">
+          <div class="welcome-content">
+            <h2>Bienvenido a tu biblioteca personal</h2>
+            <p>
+              Busca cualquier libro arriba por <strong>título, autor o ISBN</strong> para autocompletar su portada, páginas y sinopsis al instante, o importa tu biblioteca de Goodreads/CSV.
+            </p>
+            <div class="welcome-actions">
+              <button class="btn btn-primary" id="loadSampleBtn">✨ Cargar 6 libros de ejemplo</button>
+              <button class="btn btn-secondary" id="dismissWelcomeBtn">Empezar desde cero</button>
+            </div>
+          </div>
+        </section>
+
+        <!-- VIEW: DASHBOARD -->
+        <section class="view active" id="view-dashboard">
+          <div class="view-header">
+            <div>
+              <h1>Tu escritorio de lectura</h1>
+            </div>
+          </div>
+
+          <blockquote class="daily-quote-card" id="dailyQuoteCard" aria-label="Frase literaria del día"></blockquote>
+
+          <!-- KPI Strip -->
+          <div class="kpi-grid">
+            <article class="kpi-card">
+              <span class="kpi-label">Leídos este año</span>
+              <strong class="kpi-value" id="kpiYearRead">0</strong>
+              <span class="kpi-meta" id="kpiYearGoalMeta">Meta: 24 libros</span>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Total leídos</span>
+              <strong class="kpi-value" id="kpiTotalRead">0</strong>
+              <span class="kpi-meta" id="kpiTotalPages">0 páginas</span>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Leyendo ahora</span>
+              <strong class="kpi-value" id="kpiReadingNow">0</strong>
+              <span class="kpi-meta" id="kpiReadingMeta">Sin lecturas activas</span>
+            </article>
+            <article class="kpi-card">
+              <span class="kpi-label">Valoración media</span>
+              <strong class="kpi-value" id="kpiAvgRating">—</strong>
+              <span class="kpi-meta" id="kpiFavGenre">Género top: —</span>
+            </article>
+          </div>
+
+          <!-- Currently Reading Section -->
+          <div class="section-block">
+            <div class="section-header">
+              <h2>📖 Leyendo ahora</h2>
+              <button class="link-btn" data-jump-status="reading">Ver todos</button>
+            </div>
+            <div class="reading-now-grid" id="readingNowGrid"></div>
+          </div>
+
+          <!-- Recently Finished Section -->
+          <div class="section-block">
+            <div class="section-header">
+              <h2>✅ Últimos libros terminados</h2>
+              <button class="link-btn" data-jump-status="read">Ver biblioteca</button>
+            </div>
+            <div class="book-grid recent-read-grid" id="recentReadGrid"></div>
+          </div>
+        </section>
+
+        <!-- VIEW: LIBRARY -->
+        <section class="view" id="view-library">
+          <div class="view-header">
+            <div>
+              <h1>Mi Biblioteca</h1>
+              <p class="subtitle" id="libraryCountLabel">0 libros registrados</p>
+            </div>
+            <div class="library-controls">
+              <div class="filter-search">
+                <input type="search" id="libraryFilterInput" placeholder="Filtrar mis libros... ( / )" aria-label="Filtrar biblioteca" />
+              </div>
+              <div class="view-mode-toggle" role="group" aria-label="Modo de vista">
+                <button type="button" class="view-mode-btn active" data-view-mode="grid" title="Vista en fichas">⊞ Fichas</button>
+                <button type="button" class="view-mode-btn" data-view-mode="list" title="Vista en lista">☰ Lista</button>
+              </div>
+              <select id="librarySortSelect" aria-label="Ordenar libros">
+                <option value="updated">Más recientes</option>
+                <option value="manual">Orden manual (arrastrar)</option>
+                <option value="finishDate">Fecha de lectura</option>
+                <option value="rating">Mejor valorados</option>
+                <option value="title">Título (A-Z)</option>
+                <option value="author">Autor (A-Z)</option>
+                <option value="authorSurname">Autor (Apellido A-Z)</option>
+                <option value="series">Por orden de saga</option>
+                <option value="pages">Nº de páginas</option>
+              </select>
+            </div>
+          </div>
+
+          <!-- Status Tabs -->
+          <div class="status-tabs" role="tablist">
+            <button class="tab-pill active" data-status="all">Todos <span class="pill-count" id="countAll">0</span></button>
+            <button class="tab-pill" data-status="reading">Leyendo <span class="pill-count" id="countReading">0</span></button>
+            <button class="tab-pill" data-status="read">Leídos <span class="pill-count" id="countRead">0</span></button>
+            <button class="tab-pill" data-status="to-read">Por leer <span class="pill-count" id="countToRead">0</span></button>
+            <button class="tab-pill" data-status="abandoned">Abandonados <span class="pill-count" id="countAbandoned">0</span></button>
+            <div class="rating-filter-wrap" id="ratingFilterWrap">
+              <button type="button" class="tab-pill" id="libraryRatingBtn" aria-haspopup="true" aria-expanded="false">
+                ★ Valoración
+              </button>
+              <div class="rating-filter-menu hidden" id="libraryRatingMenu" role="menu">
+                <button type="button" class="rating-option active" data-rating="all">Todas las valoraciones</button>
+                <button type="button" class="rating-option" data-rating="5">★★★★★ (5)</button>
+                <button type="button" class="rating-option" data-rating="4">★★★★☆ (4 – 4,9)</button>
+                <button type="button" class="rating-option" data-rating="3">★★★☆☆ (3 – 3,9)</button>
+                <button type="button" class="rating-option" data-rating="2">★★☆☆☆ (2 – 2,9)</button>
+                <button type="button" class="rating-option" data-rating="1">★☆☆☆☆ (1 – 1,9)</button>
+                <button type="button" class="rating-option" data-rating="0">Sin valorar</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Folders Bar -->
+          <div class="folder-bar" id="folderBar" aria-label="Carpetas de libros"></div>
+
+          <div class="book-grid" id="libraryGrid"></div>
+        </section>
+
+        <!-- VIEW: STATS -->
+        <section class="view" id="view-stats">
+          <div class="view-header">
+            <div>
+              <h1>Estadísticas Literarias</h1>
+            </div>
+            <div class="year-selector-wrap">
+              <label for="statsYearSelect">Año:</label>
+              <select id="statsYearSelect"></select>
+            </div>
+          </div>
+
+          <div class="status-tabs" id="statsTabs" role="tablist" aria-label="Secciones de estadísticas">
+            <button type="button" class="tab-pill active" data-stats-tab="overview">📊 Resumen</button>
+            <button type="button" class="tab-pill" data-stats-tab="genres">🏷️ Géneros</button>
+            <button type="button" class="tab-pill" data-stats-tab="ratings">⭐ Valoración media</button>
+            <button type="button" class="tab-pill" data-stats-tab="years">📅 Comparativa anual</button>
+            <button type="button" class="tab-pill" data-stats-tab="records">🏆 Récords y curiosidades</button>
+          </div>
+
+          <div class="stats-layout">
+            <article class="card stats-card" data-stats-section="overview">
+              <h3>Meta anual y ritmo</h3>
+              <div class="goal-ring-wrap" id="statsGoalContainer"></div>
+            </article>
+
+            <article class="card stats-card" data-stats-section="overview">
+              <h3>Libros terminados por mes</h3>
+              <div class="chart-container" id="monthlyChartContainer"></div>
+            </article>
+
+            <article class="card stats-card stats-card-wide hidden" data-stats-section="records">
+              <h3>Récords y curiosidades</h3>
+              <ul class="records-list" id="recordsList"></ul>
+            </article>
+
+            <article class="card stats-card hidden" data-stats-section="genres">
+              <h3>Géneros más leídos</h3>
+              <div class="genre-bars" id="genreBarsContainer"></div>
+            </article>
+
+            <article class="card stats-card hidden" data-stats-section="genres">
+              <h3>Géneros por leer</h3>
+              <div class="genre-bars" id="toReadGenreBarsContainer"></div>
+            </article>
+
+            <article class="card stats-card stats-card-wide hidden" data-stats-section="ratings">
+              <h3>⭐ Valoración media</h3>
+              <div id="ratingStatsContainer"></div>
+            </article>
+
+            <article class="card stats-card stats-card-wide hidden" data-stats-section="years">
+              <h3>📅 Comparativa por años</h3>
+              <div id="yearlyComparisonContainer"></div>
+            </article>
+          </div>
+        </section>
+
+        <!-- VIEW: SETTINGS & DATA -->
+        <section class="view" id="view-settings">
+          <div class="view-header">
+            <div>
+              <h1>Datos y Ajustes</h1>
+              <p class="subtitle">Personaliza tu experiencia, haz copias de seguridad o importa tu biblioteca</p>
+            </div>
+          </div>
+
+          <div class="settings-grid">
+            <article class="card settings-card">
+              <h3>🎯 Meta anual de lectura</h3>
+              <p class="text-muted">Define cuántos libros quieres leer este año. El ritmo se recalcula automáticamente.</p>
+              <div class="form-row-inline">
+                <input type="number" id="goalInput" min="1" max="365" value="24" aria-label="Meta anual de libros" />
+                <button class="btn btn-primary" id="saveGoalBtn">Guardar meta</button>
+              </div>
+            </article>
+
+            <article class="card settings-card">
+              <h3>🎨 Apariencia</h3>
+              <p class="text-muted">Cambia entre papel marfil luminoso o lectura nocturna cálida.</p>
+              <div class="theme-options">
+                <button class="btn btn-secondary" data-set-theme="day">☀️ Papel Marfil</button>
+                <button class="btn btn-secondary" data-set-theme="night">🌙 Lectura Nocturna</button>
+              </div>
+            </article>
+
+            <article class="card settings-card">
+              <h3>📤 Exportar biblioteca</h3>
+              <p class="text-muted">Descarga tus datos en JSON (copia completa) o CSV (compatible con Excel y Google Sheets).</p>
+              <div class="btn-group">
+                <button class="btn btn-secondary" id="exportJsonBtn">Exportar JSON</button>
+                <button class="btn btn-secondary" id="exportCsvBtn">Exportar CSV</button>
+              </div>
+            </article>
+
+            <article class="card settings-card">
+              <h3>📥 Importar libros (JSON o CSV / Goodreads)</h3>
+              <p class="text-muted">Soporta copias de ExLibris (.json) y exportaciones CSV de Goodreads o Excel.</p>
+              <input type="file" id="importFileInput" accept=".json,.csv" class="hidden" />
+              <div class="btn-group">
+                <button class="btn btn-primary" id="triggerImportBtn">Seleccionar archivo</button>
+                <button class="btn btn-danger-outline" id="clearAllBtn">Borrar biblioteca</button>
+              </div>
+            </article>
+
+            <article class="card settings-card settings-card-wide">
+              <div class="section-header" style="margin-bottom:0;">
+                <h3>☁️ Sincronización multidispositivo (Firebase)</h3>
+                <span class="sync-status-pill" id="syncStatusBadge">☁️ Solo local</span>
+              </div>
+              <p class="text-muted">Conecta tu base de datos gratuita de Firebase Realtime Database y usa el mismo <strong>PIN</strong> en todos tus dispositivos (PC, móvil, tablet) para sincronizar tu biblioteca automáticamente en tiempo real.</p>
+              <div class="sync-form-grid">
+                <div class="form-group">
+                  <label for="syncPinInput">PIN de sincronización (mín. 4 caracteres)</label>
+                  <input type="text" id="syncPinInput" placeholder="Ej. 584920 o mi-biblioteca" />
+                </div>
+                <div class="form-group">
+                  <label for="syncDbUrlInput">URL de Firebase Realtime Database</label>
+                  <input type="url" id="syncDbUrlInput" placeholder="https://tu-proyecto-default-rtdb.europe-west1.firebasedatabase.app" />
+                </div>
+                <div class="form-group">
+                  <label for="syncSecretInput">Clave secreta (opcional)</label>
+                  <input type="password" id="syncSecretInput" placeholder="Solo si restringes reglas" />
+                </div>
+              </div>
+              <div class="btn-group">
+                <button type="button" class="btn btn-primary" id="saveSyncConfigBtn">💾 Guardar y sincronizar</button>
+                <button type="button" class="btn btn-secondary" id="pushCloudNowBtn">⬆️ Subir ahora</button>
+                <button type="button" class="btn btn-secondary" id="pullCloudNowBtn">⬇️ Descargar de la nube</button>
+              </div>
+            </article>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <!-- Bottom Navigation (Mobile) -->
+    <nav class="mobile-nav" aria-label="Navegación móvil">
+      <button class="mobile-nav-item active" data-view="dashboard">
+        <span>📖</span><small>Inicio</small>
+      </button>
+      <button class="mobile-nav-item" data-view="library">
+        <span>🏛️</span><small>Biblioteca</small>
+      </button>
+      <button class="mobile-nav-item" data-view="stats">
+        <span>📈</span><small>Stats</small>
+      </button>
+      <button class="mobile-nav-item" data-view="settings">
+        <span>⚙️</span><small>Ajustes</small>
+      </button>
+    </nav>
+  </div>
+
+  <!-- MODAL: Add / Edit Book -->
+  <div class="modal-backdrop hidden" id="bookModal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h2 id="modalTitle">Añadir libro</h2>
+        <div class="modal-header-actions">
+          <button type="submit" form="bookForm" class="btn btn-primary btn-sm" id="topSaveBookBtn">Guardar libro</button>
+          <button class="icon-btn" id="closeBookModalBtn" aria-label="Cerrar">✕</button>
+        </div>
+      </div>
+
+      <form id="bookForm" class="modal-body">
+        <input type="hidden" id="bookId" />
+
+        <!-- Auto-fill helper bar inside modal -->
+        <div class="autofill-bar">
+          <input type="text" id="modalAutoSearch" placeholder="Título, ISBN o enlace de Casa del Libro / Amazon..." />
+          <button type="button" class="btn btn-secondary btn-sm" id="modalAutoFillBtn">✨ Autocompletar</button>
+        </div>
+        <div class="external-lookup-row">
+          <span class="text-muted">Consultar ficha en:</span>
+          <button type="button" class="btn btn-secondary btn-xs" id="openCasaLibroBtn">📖 Casa del Libro</button>
+          <button type="button" class="btn btn-secondary btn-xs" id="openAmazonBtn">🛒 Amazon.es</button>
+        </div>
+
+        <div class="form-top-split">
+          <div class="cover-preview-box" id="modalCoverPreview">
+            <span class="cover-placeholder-text">Sin portada</span>
+          </div>
+
+          <div class="form-fields-main">
+            <div class="form-group">
+              <label for="bookTitle">Título *</label>
+              <input type="text" id="bookTitle" required placeholder="Ej. Cien años de soledad" />
+            </div>
+            <div class="form-group">
+              <label for="bookAuthor">Autor *</label>
+              <div class="ac-wrap">
+                <input type="text" id="bookAuthor" autocomplete="off" required placeholder="Ej. Gabriel García Márquez" />
+                <div class="ac-menu hidden" id="ac-bookAuthor" role="listbox"></div>
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="bookStatus">Estado</label>
+                <select id="bookStatus">
+                  <option value="to-read">Por leer</option>
+                  <option value="reading">Leyendo</option>
+                  <option value="read">Leído</option>
+                  <option value="abandoned">Abandonado</option>
+                </select>
+              </div>
+              <div class="form-group">
+                <label for="bookGenre">Género principal</label>
+                <input type="text" id="bookGenre" list="genreSuggestions" placeholder="Ej. Ficción, Narrativa histórica..." />
+                <datalist id="genreSuggestions">
+                  <option value="Biografía"></option>
+                  <option value="Ciencia Ficción"></option>
+                  <option value="Desarrollo Personal"></option>
+                  <option value="Divulgación"></option>
+                  <option value="Ensayo"></option>
+                  <option value="Fantasía"></option>
+                  <option value="Ficción"></option>
+                  <option value="Historia"></option>
+                  <option value="Misterio / Thriller"></option>
+                  <option value="Narrativa histórica"></option>
+                  <option value="Poesía"></option>
+                  <option value="Romance"></option>
+                </datalist>
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="bookSecondaryGenre">Género secundario (opcional)</label>
+                <div class="ac-wrap">
+                  <input type="text" id="bookSecondaryGenre" autocomplete="off" placeholder="Ej. Romance, Misterio / Thriller..." />
+                  <div class="ac-menu hidden" id="ac-bookSecondaryGenre" role="listbox"></div>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="bookFolder">Carpeta</label>
+                <select id="bookFolder">
+                  <option value="">Sin carpeta</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label for="bookSeries">Serie / Saga (opcional)</label>
+                <div class="ac-wrap">
+                  <input type="text" id="bookSeries" autocomplete="off" placeholder="Ej. Crónica del Asesino de Reyes" />
+                  <div class="ac-menu hidden" id="ac-bookSeries" role="listbox"></div>
+                </div>
+              </div>
+              <div class="form-group">
+                <label for="bookSeriesNumber">N.º en la serie</label>
+                <input type="text" id="bookSeriesNumber" placeholder="Ej. 1, 2, 1.5..." />
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-row-3">
+          <div class="form-group">
+            <label for="bookTotalPages">Páginas totales</label>
+            <input type="number" id="bookTotalPages" min="0" placeholder="N.º de páginas" />
+          </div>
+          <div class="form-group">
+            <label for="bookCurrentPage">Página actual</label>
+            <input type="number" id="bookCurrentPage" min="0" placeholder="0" />
+          </div>
+          <div class="form-group">
+            <label for="bookIsbn">ISBN</label>
+            <input type="text" id="bookIsbn" placeholder="978..." />
+          </div>
+        </div>
+
+        <div class="form-row-3">
+          <div class="form-group">
+            <label for="bookStartDate">Inicio</label>
+            <div class="date-clear-wrap">
+              <input type="date" id="bookStartDate" />
+              <button type="button" class="icon-btn clear-input-btn" id="clearStartDateBtn" title="Borrar fecha de inicio" aria-label="Borrar fecha de inicio">✕</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="bookFinishDate">Fin</label>
+            <div class="date-clear-wrap">
+              <input type="date" id="bookFinishDate" />
+              <button type="button" class="icon-btn clear-input-btn" id="clearFinishDateBtn" title="Borrar fecha de fin" aria-label="Borrar fecha de fin">✕</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="bookRatingInput">Valoración (0 – 5)</label>
+            <div class="rating-picker-row">
+              <div class="star-picker" id="starPicker" role="radiogroup" aria-label="Valoración del 1 al 5">
+                <button type="button" data-star="1">★</button>
+                <button type="button" data-star="2">★</button>
+                <button type="button" data-star="3">★</button>
+                <button type="button" data-star="4">★</button>
+                <button type="button" data-star="5">★</button>
+              </div>
+              <input type="number" id="bookRatingInput" class="rating-num-input" min="0" max="5" step="0.1" placeholder="0,0" aria-label="Puntuación exacta de 0 a 5" />
+            </div>
+            <input type="hidden" id="bookRating" value="0" />
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label for="bookAddedDate">Fecha de inclusión</label>
+            <div class="date-clear-wrap">
+              <input type="date" id="bookAddedDate" />
+              <button type="button" class="icon-btn clear-input-btn" id="clearAddedDateBtn" title="Borrar fecha de inclusión" aria-label="Borrar fecha de inclusión">✕</button>
+            </div>
+          </div>
+          <div class="form-group">
+            <label for="bookCoverUrl">URL de portada (opcional)</label>
+            <input type="url" id="bookCoverUrl" placeholder="https://..." />
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label for="bookSynopsis">Sinopsis</label>
+          <textarea id="bookSynopsis" rows="3" placeholder="Resumen o sinopsis del libro..."></textarea>
+        </div>
+
+        <div class="form-group">
+          <label for="bookNotes">Notas, reseña o citas favoritas</label>
+          <textarea id="bookNotes" rows="3" placeholder="Escribe tus impresiones o una cita memorable..."></textarea>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger-outline hidden" id="deleteBookBtn">Eliminar</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost" id="cancelBookModalBtn">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Guardar libro</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: ISBN Barcode Scanner -->
+  <div class="modal-backdrop hidden" id="scannerModal" role="dialog" aria-modal="true" aria-labelledby="scannerTitle">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2 id="scannerTitle">Escanear código ISBN</h2>
+        <button class="icon-btn" id="closeScannerBtn" aria-label="Cerrar escáner">✕</button>
+      </div>
+      <div class="modal-body">
+        <video id="scannerVideo" class="scanner-video" autoplay playsinline muted></video>
+        <p class="text-muted text-center" id="scannerStatus">Apunta la cámara al código de barras del libro...</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: Create / Rename Folder -->
+  <div class="modal-backdrop hidden" id="folderModal" role="dialog" aria-modal="true" aria-labelledby="folderModalTitle">
+    <div class="modal-card modal-sm">
+      <div class="modal-header">
+        <h2 id="folderModalTitle">Nueva carpeta</h2>
+        <button class="icon-btn" id="closeFolderModalBtn" aria-label="Cerrar">✕</button>
+      </div>
+      <form id="folderForm" class="modal-body">
+        <input type="hidden" id="folderEditId" />
+        <div class="form-group">
+          <label for="folderNameInput">Nombre de la carpeta *</label>
+          <input type="text" id="folderNameInput" required maxlength="40" placeholder="Ej. Favoritos, Club de lectura, Pendientes..." />
+        </div>
+        <div class="form-group">
+          <label for="folderParentSelect">Carpeta padre (para crear subcarpeta)</label>
+          <select id="folderParentSelect">
+            <option value="">Ninguna (carpeta principal)</option>
+          </select>
+        </div>
+        <div class="form-group">
+          <label>Color de la carpeta</label>
+          <div class="folder-color-row" id="folderColorPicker">
+            <button type="button" class="color-swatch active" data-color="#8B3A2B" style="background:#8B3A2B" title="Terracota"></button>
+            <button type="button" class="color-swatch" data-color="#3E6B52" style="background:#3E6B52" title="Verde bosque"></button>
+            <button type="button" class="color-swatch" data-color="#364968" style="background:#364968" title="Azul tinta"></button>
+            <button type="button" class="color-swatch" data-color="#6B4458" style="background:#6B4458" title="Ciruela"></button>
+            <button type="button" class="color-swatch" data-color="#B97727" style="background:#B97727" title="Oro viejo"></button>
+            <button type="button" class="color-swatch" data-color="#525866" style="background:#525866" title="Pizarra"></button>
+            <input type="color" id="folderCustomColor" value="#8B3A2B" title="Color personalizado" aria-label="Color personalizado" />
+          </div>
+          <input type="hidden" id="folderColorInput" value="#8B3A2B" />
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-danger-outline hidden" id="deleteFolderBtn">Eliminar carpeta</button>
+          <div class="modal-footer-right">
+            <button type="button" class="btn btn-ghost" id="cancelFolderModalBtn">Cancelar</button>
+            <button type="submit" class="btn btn-primary">Guardar</button>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: Book Full Details -->
+  <div class="modal-backdrop hidden" id="bookDetailModal" role="dialog" aria-modal="true" aria-labelledby="detailModalTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2 id="detailModalTitle">Detalles del libro</h2>
+        <div class="modal-header-actions">
+          <button type="button" class="btn btn-primary btn-sm" id="detailEditBtn">✏️ Editar libro</button>
+          <button class="icon-btn" id="closeDetailModalBtn" aria-label="Cerrar">✕</button>
+        </div>
+      </div>
+      <div class="modal-body" id="bookDetailBody"></div>
+    </div>
+  </div>
+
+  <!-- Toast Container -->
+  <div class="toast-container" id="toastContainer" aria-live="polite"></div>
+
+  <script src="./app.js"></script>
+</body>
+</html>

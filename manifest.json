@@ -1,0 +1,19 @@
+{
+  "name": "ExLibris — Diario de Lectura",
+  "short_name": "ExLibris",
+  "description": "Control inteligente y elegante de tus libros leídos, lecturas actuales y metas literarias.",
+  "start_url": "./index.html",
+  "display": "standalone",
+  "background_color": "#FBF8F1",
+  "theme_color": "#8B3A2B",
+  "orientation": "any",
+  "lang": "es",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
