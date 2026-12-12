@@ -11,7 +11,7 @@
   const SYNC_DB_KEY = 'exlibris_firebase_db';
   const SYNC_SECRET_KEY = 'exlibris_firebase_secret';
   const DEFAULT_FIREBASE_DB = 'https://ex-libris-61381-default-rtdb.europe-west1.firebasedatabase.app';
-  const DEFAULT_SYNC_PIN = '584920';
+  const DEFAULT_SYNC_PIN = '232618';
   const CURRENT_YEAR = new Date().getFullYear();
 
   let cloudPushTimer = null;
@@ -2123,13 +2123,61 @@
       if (file.name.toLowerCase().endsWith('.json')) {
         try {
           const parsed = JSON.parse(content);
-          const incoming = Array.isArray(parsed) ? parsed : (parsed.books || []);
-          const normalized = incoming.map((b) => normalizeBookData(b));
-          state.books = [...normalized, ...state.books];
-          if (parsed.goal) state.goal = Number(parsed.goal) || state.goal;
+          const isArrayBackup = Array.isArray(parsed);
+          const isExLibrisObject = !isArrayBackup && parsed && typeof parsed === 'object' && (
+            Array.isArray(parsed.books) || Array.isArray(parsed.folders)
+          );
+          if (!isArrayBackup && !isExLibrisObject) {
+            toast('Este archivo JSON no corresponde a una copia de seguridad de ExLibris', 'error');
+            return;
+          }
+
+          // Merge folders (preserving hierarchy, colors & avoiding duplicates by id)
+          const incomingFolders = (!isArrayBackup && Array.isArray(parsed.folders)) ? parsed.folders : [];
+          if (incomingFolders.length) {
+            const folderMap = new Map(state.folders.map((f) => [f.id, f]));
+            incomingFolders.forEach((f) => {
+              if (!f || typeof f !== 'object' || !f.name) return;
+              const cleanFolder = {
+                id: String(f.id || uid()),
+                name: String(f.name).trim(),
+                parentId: String(f.parentId || '').trim(),
+                color: String(f.color || '').trim()
+              };
+              if (!cleanFolder.name) return;
+              folderMap.set(cleanFolder.id, cleanFolder);
+            });
+            state.folders = Array.from(folderMap.values());
+          }
+
+          // Merge books (avoiding duplicates by id and preserving folderId & dates)
+          const incomingBooks = isArrayBackup ? parsed : (Array.isArray(parsed.books) ? parsed.books : []);
+          const normalized = incomingBooks
+            .filter((b) => b && typeof b === 'object' && (b.title || '').trim())
+            .map((b) => normalizeBookData(b, b));
+          const incomingIds = new Set(normalized.map((b) => b.id));
+          const remainingExisting = state.books.filter((b) => !incomingIds.has(b.id));
+          state.books = [...normalized, ...remainingExisting];
+
+          if (!isArrayBackup) {
+            if (parsed.goal) state.goal = Number(parsed.goal) || state.goal;
+            if (parsed.blockedAutocomplete && typeof parsed.blockedAutocomplete === 'object') {
+              ['author', 'secondaryGenre', 'series'].forEach((key) => {
+                if (Array.isArray(parsed.blockedAutocomplete[key])) {
+                  const merged = new Set([
+                    ...(state.blockedAutocomplete?.[key] || []),
+                    ...parsed.blockedAutocomplete[key]
+                  ]);
+                  state.blockedAutocomplete[key] = Array.from(merged);
+                }
+              });
+            }
+          }
+
           saveState();
           renderAll();
-          toast(`Importados ${normalized.length} libros desde JSON`);
+          const folderMsg = incomingFolders.length ? ` y ${incomingFolders.length} carpetas` : '';
+          toast(`Importados ${normalized.length} libros${folderMsg} desde JSON`);
         } catch {
           toast('El archivo JSON no es válido');
         }
