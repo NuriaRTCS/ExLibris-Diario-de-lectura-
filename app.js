@@ -10,6 +10,8 @@
   const SYNC_PIN_KEY = 'exlibris_sync_pin';
   const SYNC_DB_KEY = 'exlibris_firebase_db';
   const SYNC_SECRET_KEY = 'exlibris_firebase_secret';
+  const DEFAULT_FIREBASE_DB = 'https://ex-libris-61381-default-rtdb.europe-west1.firebasedatabase.app';
+  const DEFAULT_SYNC_PIN = '584920';
   const CURRENT_YEAR = new Date().getFullYear();
 
   let cloudPushTimer = null;
@@ -274,8 +276,10 @@
   // ========================================================================
 
   function getSyncConfig() {
-    const dbUrl = (localStorage.getItem(SYNC_DB_KEY) || '').trim().replace(/\/+$/, '');
-    const pin = (localStorage.getItem(SYNC_PIN_KEY) || '').trim().replace(/[^a-zA-Z0-9_-]/g, '_');
+    const storedDb = localStorage.getItem(SYNC_DB_KEY);
+    const storedPin = localStorage.getItem(SYNC_PIN_KEY);
+    const dbUrl = (storedDb !== null ? storedDb : DEFAULT_FIREBASE_DB).trim().replace(/\/+$/, '');
+    const pin = (storedPin !== null ? storedPin : DEFAULT_SYNC_PIN).trim().replace(/[^a-zA-Z0-9_-]/g, '_');
     const secret = (localStorage.getItem(SYNC_SECRET_KEY) || '').trim();
     return { dbUrl, pin, secret, isReady: Boolean(dbUrl && pin.length >= 4) };
   }
@@ -286,8 +290,10 @@
   }
 
   function syncInputsFromStorage() {
-    if ($('#syncPinInput')) $('#syncPinInput').value = localStorage.getItem(SYNC_PIN_KEY) || '';
-    if ($('#syncDbUrlInput')) $('#syncDbUrlInput').value = localStorage.getItem(SYNC_DB_KEY) || '';
+    const storedDb = localStorage.getItem(SYNC_DB_KEY);
+    const storedPin = localStorage.getItem(SYNC_PIN_KEY);
+    if ($('#syncPinInput')) $('#syncPinInput').value = storedPin !== null ? storedPin : DEFAULT_SYNC_PIN;
+    if ($('#syncDbUrlInput')) $('#syncDbUrlInput').value = storedDb !== null ? storedDb : DEFAULT_FIREBASE_DB;
     if ($('#syncSecretInput')) $('#syncSecretInput').value = localStorage.getItem(SYNC_SECRET_KEY) || '';
     const cfg = getSyncConfig();
     setSyncStatusText(cfg.isReady ? '🟢 Sincronizado' : '☁️ Solo local');
@@ -357,7 +363,14 @@
       const res = await fetch(`${dbUrl}/exlibris/${pin}.json?${authQuery}nocache=${Date.now()}`);
       if (!res.ok) return false;
       const remoteData = await res.json();
-      if (!remoteData || typeof remoteData !== 'object') return false;
+      if (!remoteData || typeof remoteData !== 'object') {
+        if (!force && state.books.length > 0) {
+          await autoPushToCloud();
+        } else {
+          setSyncStatusText('🟢 Sincronizado en la nube');
+        }
+        return false;
+      }
 
       const remoteTime = remoteData._lastUpdated || 0;
       let localTime = 0;
