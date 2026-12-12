@@ -1024,6 +1024,7 @@
     $$('.nav-item, .mobile-nav-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.view === viewName);
     });
+    window.scrollTo(0, 0);
     if (viewName === 'stats') {
       currentStatsTab = 'overview';
       renderStatsTab();
@@ -2288,6 +2289,7 @@
     $$('.nav-item, .mobile-nav-item').forEach((btn) => {
       btn.addEventListener('click', () => switchView(btn.dataset.view));
     });
+    $('.mobile-brand')?.addEventListener('click', () => switchView('dashboard'));
 
     $$('[data-jump-status]').forEach((btn) => {
       btn.addEventListener('click', () => {
