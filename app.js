@@ -175,6 +175,8 @@
   let currentStatusFilter = 'all';
   let currentRatingFilter = 'all';
   let currentFolderFilter = 'all';
+  let currentFinishYearFilter = 'all';
+  let currentFinishMonthFilter = 'all';
   let currentSearchFilter = '';
   let currentSort = 'updated';
   let currentStatsTab = 'overview';
@@ -451,14 +453,17 @@
     let startDate = input.startDate || '';
     let finishDate = input.finishDate || '';
 
-    // Auto-fill dates based on status transitions (preserve explicit clears when editing same status)
+    // Auto-fill / clear dates based on status transitions
     const statusChanged = !existing || existing.status !== status;
-    if (status === 'reading' && !startDate && statusChanged) {
+    if (status === 'to-read' && statusChanged) {
+      startDate = '';
+      finishDate = '';
+    } else if (status === 'reading' && !startDate && statusChanged) {
       startDate = todayISO();
-    }
-    if (status === 'read') {
+    } else if (status === 'abandoned') {
       if (!finishDate && statusChanged) finishDate = todayISO();
-      if (!startDate && statusChanged) startDate = finishDate;
+    } else if (status === 'read') {
+      if (!finishDate && statusChanged) finishDate = todayISO();
       if (totalPages > 0) currentPage = totalPages;
     }
 
@@ -487,11 +492,15 @@
       startDate,
       finishDate,
       rating: parseRatingValue(input.rating),
+      reread: Boolean(input.reread),
       coverUrl: (input.coverUrl || '').trim(),
       synopsis: (input.synopsis || '').trim(),
       notes: (input.notes || '').trim(),
       createdAt: existing ? existing.createdAt : (input.createdAt || now),
-      updatedAt: now
+      updatedAt: now,
+      statusUpdatedAt: statusChanged
+        ? now
+        : (existing?.statusUpdatedAt || input.statusUpdatedAt || (startDate ? new Date(startDate).getTime() : (existing?.updatedAt || now)))
     };
   }
 
@@ -1093,9 +1102,12 @@
     $('#kpiAvgRating').textContent = avgRating === '—' ? '—' : `${avgRating} ★`;
     $('#kpiFavGenre').textContent = `Género top: ${topGenre}`;
 
-    // Reading Now cards (max 3)
+    // Reading Now + Abandoned cards (max 3, sorted by startDate from most recent to oldest)
     const readingContainer = $('#readingNowGrid');
-    const readingVisible = readingNow.slice(0, 3);
+    const readingAndAbandoned = state.books
+      .filter((b) => (b.status === 'reading' || b.status === 'abandoned') && Boolean((b.startDate || '').trim() || (b.finishDate || '').trim()))
+      .sort((a, b) => (b.startDate || '').localeCompare(a.startDate || '') || (b.updatedAt || 0) - (a.updatedAt || 0));
+    const readingVisible = readingAndAbandoned.slice(0, 3);
     if (readingVisible.length === 0) {
       readingContainer.innerHTML = `
         <div class="empty-state">
@@ -1104,12 +1116,16 @@
     } else {
       readingContainer.innerHTML = readingVisible.map((b) => {
         const pct = b.totalPages > 0 ? Math.min(100, Math.round((b.currentPage / b.totalPages) * 100)) : 0;
+        const abandonedBadge = b.status === 'abandoned'
+          ? '<span class="status-badge status-abandoned" style="margin:0 0 6px;">Abandonado</span>'
+          : '';
         return `
           <article class="reading-card">
             <div class="book-cover-wrap" data-edit-id="${b.id}">${renderCoverHtml(b)}</div>
             <div class="reading-card-info">
               <div class="reading-card-title" data-edit-id="${b.id}">${escapeHtml(b.title)}</div>
               <div class="reading-card-author">${escapeHtml(b.author)}</div>
+              ${abandonedBadge}
               <div class="reading-progress-row">
                 <span>Pág. ${b.currentPage || 0}${b.totalPages ? ' de ' + b.totalPages : ''}</span>
                 <strong>${b.totalPages ? pct + '%' : ''}</strong>
@@ -1118,8 +1134,11 @@
                 <div class="progress-fill" style="width:${pct}%"></div>
               </div>
               <div class="quick-page-actions">
-                <button class="btn btn-secondary btn-xs" data-advance-id="${b.id}" data-delta="15">+15 págs</button>
-                <button class="btn btn-secondary btn-xs" data-advance-id="${b.id}" data-delta="30">+30 págs</button>
+                <button class="btn btn-secondary btn-xs" data-advance-id="${b.id}" data-delta="-10" title="Restar 10 páginas">-10</button>
+                <button class="btn btn-secondary btn-xs" data-advance-id="${b.id}" data-delta="-1" title="Restar 1 página">-1</button>
+                <button class="btn btn-secondary btn-xs" data-advance-id="${b.id}" data-delta="1" title="Sumar 1 página">+1</button>
+                <button class="btn btn-secondary btn-xs" data-advance-id="${b.id}" data-delta="10" title="Sumar 10 páginas">+10</button>
+                <button class="btn btn-secondary btn-xs" data-advance-id="${b.id}" data-delta="25" title="Sumar 25 páginas">+25</button>
                 <button class="btn btn-primary btn-xs" data-finish-id="${b.id}">✓ Terminar</button>
               </div>
             </div>
@@ -1258,6 +1277,7 @@
             <div class="book-card-title">${escapeHtml(b.title)}</div>
             <div class="book-card-author">${escapeHtml(b.author)}</div>
             <span class="status-badge status-${b.status}">${STATUS_LABELS[b.status]}</span>
+            ${b.reread ? '<span class="book-reread-tag">🔁 Releído</span>' : ''}
             ${seriesLabel ? `<span class="book-series-tag">📖 ${escapeHtml(seriesLabel)}</span>` : ''}
             ${folderTag}
           </div>
@@ -1285,6 +1305,7 @@
         </div>
         <div class="book-list-right">
           ${seriesLabel ? `<span class="book-series-tag">📖 ${escapeHtml(seriesLabel)}</span>` : ''}
+          ${b.reread ? '<span class="book-reread-tag">🔁 Releído</span>' : ''}
           ${folderTag}
           <span class="status-badge status-${b.status}">${STATUS_LABELS[b.status]}</span>
           <span class="book-list-pages">${b.totalPages ? b.totalPages + ' págs.' : '—'}</span>
@@ -1298,6 +1319,75 @@
     if (!first) return '';
     const parts = first.split(/\s+/);
     return parts[parts.length - 1].toLowerCase();
+  }
+
+  function renderReadingDateFilterBar(baseBooks) {
+    const bar = $('#readingDateFilterBar');
+    if (!bar) return;
+    if (currentSort !== 'finishDate') {
+      bar.classList.add('hidden');
+      return;
+    }
+
+    const datedBooks = baseBooks.filter((b) => /^\d{4}-\d{2}/.test(b.finishDate || ''));
+    const yearCounts = {};
+    datedBooks.forEach((b) => {
+      const y = b.finishDate.slice(0, 4);
+      yearCounts[y] = (yearCounts[y] || 0) + 1;
+    });
+    const years = Object.keys(yearCounts).sort((a, b) => Number(b) - Number(a));
+
+    if (currentFinishYearFilter !== 'all' && !years.includes(currentFinishYearFilter)) {
+      currentFinishYearFilter = 'all';
+      currentFinishMonthFilter = 'all';
+    }
+
+    const yearPills = years.map((y) => `
+      <button type="button" class="folder-pill ${currentFinishYearFilter === y ? 'active' : ''}" data-finish-year="${y}">
+        <span>${y}</span>
+        <span class="pill-count">${yearCounts[y]}</span>
+      </button>`).join('');
+
+    let monthsHtml = '';
+    if (currentFinishYearFilter !== 'all') {
+      const yearBooks = datedBooks.filter((b) => b.finishDate.startsWith(`${currentFinishYearFilter}-`));
+      const monthCounts = {};
+      yearBooks.forEach((b) => {
+        const m = b.finishDate.slice(5, 7);
+        monthCounts[m] = (monthCounts[m] || 0) + 1;
+      });
+      const monthPills = MONTHS_FULL_ES.map((name, idx) => {
+        const mm = String(idx + 1).padStart(2, '0');
+        const c = monthCounts[mm] || 0;
+        return `
+          <button type="button" class="folder-pill ${currentFinishMonthFilter === mm ? 'active' : ''}" data-finish-month="${mm}">
+            <span>${name}</span>
+            ${c ? `<span class="pill-count">${c}</span>` : ''}
+          </button>`;
+      }).join('');
+
+      monthsHtml = `
+        <div class="date-filter-row">
+          <span class="folder-bar-label">Mes (${currentFinishYearFilter}):</span>
+          <button type="button" class="folder-pill ${currentFinishMonthFilter === 'all' ? 'active' : ''}" data-finish-month="all">
+            <span>Todos</span>
+            <span class="pill-count">${yearBooks.length}</span>
+          </button>
+          ${monthPills}
+        </div>`;
+    }
+
+    bar.innerHTML = `
+      <div class="date-filter-row">
+        <span class="folder-bar-label">Año de lectura:</span>
+        <button type="button" class="folder-pill ${currentFinishYearFilter === 'all' ? 'active' : ''}" data-finish-year="all">
+          <span>Todos</span>
+          <span class="pill-count">${baseBooks.length}</span>
+        </button>
+        ${yearPills}
+      </div>
+      ${monthsHtml}`;
+    bar.classList.remove('hidden');
   }
 
   function renderLibrary() {
@@ -1350,13 +1440,21 @@
       );
     }
 
+    renderReadingDateFilterBar(list);
+
+    if (currentSort === 'finishDate' && currentFinishYearFilter !== 'all') {
+      const prefix = currentFinishMonthFilter !== 'all'
+        ? `${currentFinishYearFilter}-${currentFinishMonthFilter}`
+        : `${currentFinishYearFilter}-`;
+      list = list.filter((b) => (b.finishDate || '').startsWith(prefix));
+    }
+
     if (!isManual) {
       list.sort((a, b) => {
         switch (currentSort) {
           case 'finishDate': return (b.finishDate || '').localeCompare(a.finishDate || '');
           case 'rating': return (b.rating || 0) - (a.rating || 0);
           case 'title': return a.title.localeCompare(b.title, 'es');
-          case 'author': return a.author.localeCompare(b.author, 'es');
           case 'authorSurname': {
             const cmp = getAuthorSurnameKey(a.author).localeCompare(getAuthorSurnameKey(b.author), 'es');
             return cmp !== 0 ? cmp : a.author.localeCompare(b.author, 'es');
@@ -1378,6 +1476,11 @@
               if (!aHasNum && bHasNum) return 1;
             }
             return a.title.localeCompare(b.title, 'es');
+          }
+          case 'reread': {
+            const diff = Number(Boolean(b.reread)) - Number(Boolean(a.reread));
+            if (diff !== 0) return diff;
+            return (b.finishDate || '').localeCompare(a.finishDate || '') || a.title.localeCompare(b.title, 'es');
           }
           case 'pages': return (b.totalPages || 0) - (a.totalPages || 0);
           default: return (b.updatedAt || 0) - (a.updatedAt || 0);
@@ -1788,7 +1891,8 @@
         .join('');
     parentSel.value = folder ? (folder.parentId || '') : (currentFolderFilter !== 'all' && currentFolderFilter !== 'none' ? currentFolderFilter : '');
 
-    setFolderColorSelection(folder ? folder.color : '#8B3A2B');
+    const initialParent = getFolderById(parentSel.value);
+    setFolderColorSelection(folder ? folder.color : (initialParent?.color || '#8B3A2B'));
     $('#deleteFolderBtn').classList.toggle('hidden', !folder);
     $('#folderModal').classList.remove('hidden');
     $('#folderNameInput').focus();
@@ -1824,6 +1928,7 @@
           <div class="detail-author">${escapeHtml(book.author)}</div>
           <div class="detail-badges">
             <span class="status-badge status-${book.status}">${STATUS_LABELS[book.status]}</span>
+            ${book.reread ? '<span class="book-reread-tag">🔁 Releído</span>' : ''}
             ${seriesLabel ? `<span class="book-series-tag">📖 ${escapeHtml(seriesLabel)}</span>` : ''}
             ${folderTag}
             <span>${renderStars(book.rating)}</span>
@@ -1883,6 +1988,7 @@
     $('#bookStartDate').value = b.startDate || '';
     $('#bookFinishDate').value = b.finishDate || '';
     $('#bookCoverUrl').value = b.coverUrl || '';
+    $('#bookReread').checked = Boolean(b.reread);
     $('#bookSynopsis').value = b.synopsis || '';
     $('#bookNotes').value = b.notes || '';
     setStarPicker(b.rating || 0);
@@ -2290,9 +2396,28 @@
 
     $('#librarySortSelect').addEventListener('change', (e) => {
       currentSort = e.target.value;
+      if (currentSort !== 'finishDate') {
+        currentFinishYearFilter = 'all';
+        currentFinishMonthFilter = 'all';
+      }
       state.librarySort = currentSort;
       saveState();
       renderLibrary();
+    });
+
+    $('#readingDateFilterBar').addEventListener('click', (e) => {
+      const yearBtn = e.target.closest('[data-finish-year]');
+      if (yearBtn) {
+        currentFinishYearFilter = yearBtn.dataset.finishYear;
+        currentFinishMonthFilter = 'all';
+        renderLibrary();
+        return;
+      }
+      const monthBtn = e.target.closest('[data-finish-month]');
+      if (monthBtn) {
+        currentFinishMonthFilter = monthBtn.dataset.finishMonth;
+        renderLibrary();
+      }
     });
 
     // Drag & Drop manual ordering & folder assignment in Mi Biblioteca
@@ -2442,31 +2567,37 @@
       setFolderColorSelection(e.target.value);
     });
 
+    $('#folderParentSelect').addEventListener('change', (e) => {
+      const parent = getFolderById(e.target.value);
+      if (parent && parent.color) setFolderColorSelection(parent.color);
+    });
+
     $('#folderForm').addEventListener('submit', (e) => {
       e.preventDefault();
       const id = $('#folderEditId').value;
       const name = $('#folderNameInput').value.trim();
       const parentId = $('#folderParentSelect').value || '';
-      const color = $('#folderColorInput').value || '#8B3A2B';
+      const parentFolder = getFolderById(parentId);
+      const selectedColor = $('#folderColorInput').value || '#8B3A2B';
       if (!name) return;
 
       if (id) {
         const folder = state.folders.find((f) => f.id === id);
         if (folder) {
-          const colorChanged = (folder.color || '') !== color;
+          const movedToNewParent = parentId && folder.parentId !== parentId;
+          const finalColor = (movedToNewParent && parentFolder?.color) ? parentFolder.color : selectedColor;
           folder.name = name;
           folder.parentId = parentId;
-          folder.color = color;
-          if (colorChanged) {
-            const subtreeIds = getFolderSubtreeIds(id);
-            state.folders.forEach((f) => {
-              if (subtreeIds.has(f.id)) f.color = color;
-            });
-          }
+          folder.color = finalColor;
+          const subtreeIds = getFolderSubtreeIds(id);
+          state.folders.forEach((f) => {
+            if (subtreeIds.has(f.id)) f.color = finalColor;
+          });
         }
         toast(`Carpeta «${name}» actualizada`);
       } else {
-        const newFolder = { id: uid(), name, parentId, color };
+        const finalColor = parentFolder?.color || selectedColor;
+        const newFolder = { id: uid(), name, parentId, color: finalColor };
         state.folders.push(newFolder);
         currentFolderFilter = newFolder.id;
         toast(parentId ? `Subcarpeta «${name}» creada` : `Carpeta «${name}» creada`);
@@ -2626,11 +2757,16 @@
     // Auto-sync status/dates inside modal
     $('#bookStatus').addEventListener('change', (e) => {
       const st = e.target.value;
-      if (st === 'reading' && !$('#bookStartDate').value) {
+      if (st === 'to-read') {
+        $('#bookStartDate').value = '';
+        $('#bookFinishDate').value = '';
+      } else if (st === 'reading') {
         $('#bookStartDate').value = todayISO();
       } else if (st === 'read') {
-        if (!$('#bookFinishDate').value) $('#bookFinishDate').value = todayISO();
+        $('#bookFinishDate').value = todayISO();
         if ($('#bookTotalPages').value) $('#bookCurrentPage').value = $('#bookTotalPages').value;
+      } else if (st === 'abandoned') {
+        $('#bookFinishDate').value = todayISO();
       }
     });
 
@@ -2653,6 +2789,7 @@
         startDate: $('#bookStartDate').value,
         finishDate: $('#bookFinishDate').value,
         rating: $('#bookRating').value,
+        reread: $('#bookReread').checked,
         coverUrl: $('#bookCoverUrl').value,
         synopsis: $('#bookSynopsis').value,
         notes: $('#bookNotes').value

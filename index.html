@@ -199,9 +199,9 @@
                 <option value="finishDate">Fecha de lectura</option>
                 <option value="rating">Mejor valorados</option>
                 <option value="title">Título (A-Z)</option>
-                <option value="author">Autor (A-Z)</option>
                 <option value="authorSurname">Autor (Apellido A-Z)</option>
                 <option value="series">Por orden de saga</option>
+                <option value="reread">Libros releídos</option>
                 <option value="pages">Nº de páginas</option>
               </select>
             </div>
@@ -232,6 +232,9 @@
 
           <!-- Folders Bar -->
           <div class="folder-bar" id="folderBar" aria-label="Carpetas de libros"></div>
+
+          <!-- Reading Date (Year / Month) Filter Bar -->
+          <div class="reading-date-filter-bar hidden" id="readingDateFilterBar" aria-label="Filtrar por año y mes de lectura"></div>
 
           <div class="book-grid" id="libraryGrid"></div>
         </section>
@@ -550,6 +553,11 @@
             <input type="url" id="bookCoverUrl" placeholder="https://..." />
           </div>
         </div>
+
+        <label class="checkbox-field" for="bookReread">
+          <input type="checkbox" id="bookReread" />
+          <span>🔁 Marcar como libro releído</span>
+        </label>
 
         <div class="form-group">
           <label for="bookSynopsis">Sinopsis</label>
