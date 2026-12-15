@@ -1923,10 +1923,13 @@
     currentDetailBookId = book.id;
     const seriesLabel = formatSeriesLabel(book);
     const folderTag = renderBookFolderTag(book.folderId);
+    const pagesText = (book.status === 'reading' || book.status === 'abandoned') && book.currentPage > 0
+      ? (book.totalPages ? `${book.currentPage} / ${book.totalPages} págs.` : `${book.currentPage} págs. leídas`)
+      : (book.totalPages ? `${book.totalPages} págs.` : '—');
     const metaItems = [
       ['Género principal', book.genre || '—'],
       ...(book.secondaryGenre ? [['Género secundario', book.secondaryGenre]] : []),
-      ['Páginas', book.totalPages ? `${book.totalPages} págs.` : '—'],
+      ['Páginas', pagesText],
       ['ISBN', book.isbn || '—'],
       ...(book.addedDate ? [['Fecha de inclusión', book.addedDate]] : []),
       ...(book.startDate ? [['Inicio', book.startDate]] : []),
@@ -2426,12 +2429,7 @@
       const edit = e.target.closest('[data-edit-id]');
       if (edit) {
         const book = state.books.find((b) => b.id === edit.dataset.editId);
-        if (!book) return;
-        if (edit.closest('#recentReadGrid')) {
-          openBookDetailModal(book);
-        } else {
-          openBookModal(book, false);
-        }
+        if (book) openBookDetailModal(book);
       }
     });
 
