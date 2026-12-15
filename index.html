@@ -228,6 +228,9 @@
                 <button type="button" class="rating-option" data-rating="0">Sin valorar</button>
               </div>
             </div>
+            <button type="button" class="tab-pill" id="libraryKindleBtn" aria-pressed="false">
+              📱 En Kindle <span class="pill-count" id="countKindle">0</span>
+            </button>
           </div>
 
           <!-- Folders Bar -->
@@ -554,10 +557,16 @@
           </div>
         </div>
 
-        <label class="checkbox-field" for="bookReread">
-          <input type="checkbox" id="bookReread" />
-          <span>🔁 Marcar como libro releído</span>
-        </label>
+        <div class="checkbox-row">
+          <label class="checkbox-field" for="bookReread">
+            <input type="checkbox" id="bookReread" />
+            <span>🔁 Marcar como libro releído</span>
+          </label>
+          <label class="checkbox-field" for="bookKindleDownloaded">
+            <input type="checkbox" id="bookKindleDownloaded" />
+            <span>📱 Marcar libro descargado en Kindle</span>
+          </label>
+        </div>
 
         <div class="form-group">
           <label for="bookSynopsis">Sinopsis</label>

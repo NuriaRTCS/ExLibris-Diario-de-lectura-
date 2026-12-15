@@ -176,6 +176,7 @@
   let currentView = 'dashboard';
   let currentStatusFilter = 'all';
   let currentRatingFilter = 'all';
+  let currentKindleFilter = false;
   let currentFolderFilter = 'all';
   let currentFinishYearFilter = 'all';
   let currentFinishMonthFilter = 'all';
@@ -506,6 +507,7 @@
       finishDate,
       rating: parseRatingValue(input.rating),
       reread: Boolean(input.reread),
+      kindleDownloaded: Boolean(input.kindleDownloaded),
       coverUrl: (input.coverUrl || '').trim(),
       synopsis: (input.synopsis || '').trim(),
       notes: (input.notes || '').trim(),
@@ -1292,6 +1294,7 @@
             <div class="book-card-author">${escapeHtml(b.author)}</div>
             <span class="status-badge status-${b.status}">${STATUS_LABELS[b.status]}</span>
             ${b.reread ? '<span class="book-reread-tag">🔁 Releído</span>' : ''}
+            ${b.kindleDownloaded ? '<span class="book-kindle-tag">📱 En Kindle</span>' : ''}
             ${seriesLabel ? `<span class="book-series-tag">📖 ${escapeHtml(seriesLabel)}</span>` : ''}
             ${folderTag}
           </div>
@@ -1320,6 +1323,7 @@
         <div class="book-list-right">
           ${seriesLabel ? `<span class="book-series-tag">📖 ${escapeHtml(seriesLabel)}</span>` : ''}
           ${b.reread ? '<span class="book-reread-tag">🔁 Releído</span>' : ''}
+          ${b.kindleDownloaded ? '<span class="book-kindle-tag">📱 En Kindle</span>' : ''}
           ${folderTag}
           <span class="status-badge status-${b.status}">${STATUS_LABELS[b.status]}</span>
           <span class="book-list-pages">${b.totalPages ? b.totalPages + ' págs.' : '—'}</span>
@@ -1411,6 +1415,7 @@
     $('#countRead').textContent = state.books.filter((b) => b.status === 'read').length;
     $('#countToRead').textContent = state.books.filter((b) => b.status === 'to-read').length;
     $('#countAbandoned').textContent = state.books.filter((b) => b.status === 'abandoned').length;
+    if ($('#countKindle')) $('#countKindle').textContent = state.books.filter((b) => b.kindleDownloaded).length;
 
     renderFolderBar();
 
@@ -1435,6 +1440,9 @@
         if (targetRating === 5) return r === 5;
         return r >= targetRating && r < targetRating + 1;
       });
+    }
+    if (currentKindleFilter) {
+      list = list.filter((b) => Boolean(b.kindleDownloaded));
     }
     if (currentFolderFilter === 'none') {
       list = list.filter((b) => !b.folderId);
@@ -1946,6 +1954,7 @@
           <div class="detail-badges">
             <span class="status-badge status-${book.status}">${STATUS_LABELS[book.status]}</span>
             ${book.reread ? '<span class="book-reread-tag">🔁 Releído</span>' : ''}
+            ${book.kindleDownloaded ? '<span class="book-kindle-tag">📱 En Kindle</span>' : ''}
             ${seriesLabel ? `<span class="book-series-tag">📖 ${escapeHtml(seriesLabel)}</span>` : ''}
             ${folderTag}
             <span>${renderStars(book.rating)}</span>
@@ -2006,6 +2015,7 @@
     $('#bookFinishDate').value = b.finishDate || '';
     $('#bookCoverUrl').value = b.coverUrl || '';
     $('#bookReread').checked = Boolean(b.reread);
+    $('#bookKindleDownloaded').checked = Boolean(b.kindleDownloaded);
     $('#bookSynopsis').value = b.synopsis || '';
     $('#bookNotes').value = b.notes || '';
     setStarPicker(b.rating || 0);
@@ -2442,6 +2452,14 @@
       });
     });
 
+    $('#libraryKindleBtn')?.addEventListener('click', () => {
+      currentKindleFilter = !currentKindleFilter;
+      const btn = $('#libraryKindleBtn');
+      btn.classList.toggle('active', currentKindleFilter);
+      btn.setAttribute('aria-pressed', String(currentKindleFilter));
+      renderLibrary();
+    });
+
     $('#libraryFilterInput').addEventListener('input', (e) => {
       currentSearchFilter = e.target.value;
       renderLibrary();
@@ -2851,6 +2869,7 @@
         finishDate: $('#bookFinishDate').value,
         rating: $('#bookRating').value,
         reread: $('#bookReread').checked,
+        kindleDownloaded: $('#bookKindleDownloaded').checked,
         coverUrl: $('#bookCoverUrl').value,
         synopsis: $('#bookSynopsis').value,
         notes: $('#bookNotes').value
