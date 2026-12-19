@@ -176,7 +176,7 @@
   let currentView = 'dashboard';
   let currentStatusFilter = 'all';
   let currentRatingFilter = 'all';
-  let currentKindleFilter = false;
+  let currentKindleFilter = 'all';
   let currentFolderFilter = 'all';
   let currentFinishYearFilter = 'all';
   let currentFinishMonthFilter = 'all';
@@ -1416,6 +1416,7 @@
     $('#countToRead').textContent = state.books.filter((b) => b.status === 'to-read').length;
     $('#countAbandoned').textContent = state.books.filter((b) => b.status === 'abandoned').length;
     if ($('#countKindle')) $('#countKindle').textContent = state.books.filter((b) => b.kindleDownloaded).length;
+    if ($('#countNoKindle')) $('#countNoKindle').textContent = state.books.filter((b) => !b.kindleDownloaded).length;
 
     renderFolderBar();
 
@@ -1441,8 +1442,10 @@
         return r >= targetRating && r < targetRating + 1;
       });
     }
-    if (currentKindleFilter) {
+    if (currentKindleFilter === 'yes') {
       list = list.filter((b) => Boolean(b.kindleDownloaded));
+    } else if (currentKindleFilter === 'no') {
+      list = list.filter((b) => !b.kindleDownloaded);
     }
     if (currentFolderFilter === 'none') {
       list = list.filter((b) => !b.folderId);
@@ -2452,11 +2455,28 @@
       });
     });
 
+    function updateKindleFilterButtons() {
+      const yesBtn = $('#libraryKindleBtn');
+      const noBtn = $('#libraryNoKindleBtn');
+      if (yesBtn) {
+        yesBtn.classList.toggle('active', currentKindleFilter === 'yes');
+        yesBtn.setAttribute('aria-pressed', String(currentKindleFilter === 'yes'));
+      }
+      if (noBtn) {
+        noBtn.classList.toggle('active', currentKindleFilter === 'no');
+        noBtn.setAttribute('aria-pressed', String(currentKindleFilter === 'no'));
+      }
+    }
+
     $('#libraryKindleBtn')?.addEventListener('click', () => {
-      currentKindleFilter = !currentKindleFilter;
-      const btn = $('#libraryKindleBtn');
-      btn.classList.toggle('active', currentKindleFilter);
-      btn.setAttribute('aria-pressed', String(currentKindleFilter));
+      currentKindleFilter = currentKindleFilter === 'yes' ? 'all' : 'yes';
+      updateKindleFilterButtons();
+      renderLibrary();
+    });
+
+    $('#libraryNoKindleBtn')?.addEventListener('click', () => {
+      currentKindleFilter = currentKindleFilter === 'no' ? 'all' : 'no';
+      updateKindleFilterButtons();
       renderLibrary();
     });
 
