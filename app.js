@@ -1475,41 +1475,54 @@
     }
 
     if (!isManual) {
-      list.sort((a, b) => {
-        switch (currentSort) {
-          case 'finishDate': return (b.finishDate || '').localeCompare(a.finishDate || '');
-          case 'rating': return (b.rating || 0) - (a.rating || 0);
-          case 'title': return a.title.localeCompare(b.title, 'es');
-          case 'authorSurname': {
-            const cmp = getAuthorSurnameKey(a.author).localeCompare(getAuthorSurnameKey(b.author), 'es');
-            return cmp !== 0 ? cmp : a.author.localeCompare(b.author, 'es');
-          }
-          case 'series': {
-            const sa = (a.series || '').trim();
-            const sb = (b.series || '').trim();
-            if (sa && !sb) return -1;
-            if (!sa && sb) return 1;
-            if (sa && sb) {
-              const sCmp = sa.localeCompare(sb, 'es');
-              if (sCmp !== 0) return sCmp;
-              const na = parseFloat(a.seriesNumber);
-              const nb = parseFloat(b.seriesNumber);
-              const aHasNum = !Number.isNaN(na);
-              const bHasNum = !Number.isNaN(nb);
-              if (aHasNum && bHasNum && na !== nb) return na - nb;
-              if (aHasNum && !bHasNum) return -1;
-              if (!aHasNum && bHasNum) return 1;
-            }
-            return a.title.localeCompare(b.title, 'es');
-          }
-          case 'reread': {
-            const diff = Number(Boolean(b.reread)) - Number(Boolean(a.reread));
-            if (diff !== 0) return diff;
-            return (b.finishDate || '').localeCompare(a.finishDate || '') || a.title.localeCompare(b.title, 'es');
-          }
-          case 'pages': return (b.totalPages || 0) - (a.totalPages || 0);
-          default: return (b.updatedAt || 0) - (a.updatedAt || 0);
+      const compareBySeriesThenTitle = (a, b) => {
+        const sa = (a.series || '').trim();
+        const sb = (b.series || '').trim();
+        if (sa && !sb) return -1;
+        if (!sa && sb) return 1;
+        if (sa && sb) {
+          const sCmp = sa.localeCompare(sb, 'es');
+          if (sCmp !== 0) return sCmp;
+          const na = parseFloat(String(a.seriesNumber || '').replace(',', '.'));
+          const nb = parseFloat(String(b.seriesNumber || '').replace(',', '.'));
+          const aHasNum = !Number.isNaN(na);
+          const bHasNum = !Number.isNaN(nb);
+          if (aHasNum && bHasNum && na !== nb) return na - nb;
+          if (aHasNum && !bHasNum) return -1;
+          if (!aHasNum && bHasNum) return 1;
         }
+        return a.title.localeCompare(b.title, 'es');
+      };
+
+      list.sort((a, b) => {
+        let cmp = 0;
+        switch (currentSort) {
+          case 'finishDate':
+            cmp = (b.finishDate || '').localeCompare(a.finishDate || '');
+            break;
+          case 'rating':
+            cmp = (b.rating || 0) - (a.rating || 0);
+            break;
+          case 'title':
+            cmp = a.title.localeCompare(b.title, 'es');
+            break;
+          case 'authorSurname':
+            cmp = getAuthorSurnameKey(a.author).localeCompare(getAuthorSurnameKey(b.author), 'es')
+              || a.author.localeCompare(b.author, 'es');
+            break;
+          case 'series':
+            return compareBySeriesThenTitle(a, b);
+          case 'reread':
+            cmp = Number(Boolean(b.reread)) - Number(Boolean(a.reread));
+            break;
+          case 'pages':
+            cmp = (b.totalPages || 0) - (a.totalPages || 0);
+            break;
+          default:
+            cmp = (b.updatedAt || 0) - (a.updatedAt || 0);
+            break;
+        }
+        return cmp !== 0 ? cmp : compareBySeriesThenTitle(a, b);
       });
     }
 
