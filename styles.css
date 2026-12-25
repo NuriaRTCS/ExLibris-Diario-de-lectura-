@@ -1339,6 +1339,67 @@ button, input, select, textarea { font: inherit; color: inherit; }
   .rating-stats-layout { grid-template-columns: 1fr; }
 }
 
+.rating-books-section {
+  margin-top: 20px;
+  padding-top: 16px;
+  border-top: 1px solid var(--border);
+}
+
+.rating-books-title {
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-bottom: 10px;
+}
+
+.rating-books-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.rating-book-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border);
+  cursor: pointer;
+  transition: border-color 0.14s, background 0.14s;
+}
+
+.rating-book-row:hover {
+  border-color: var(--accent);
+  background: var(--bg-surface);
+}
+
+.rating-book-main {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.rating-book-title {
+  font-family: var(--font-serif);
+  font-weight: 600;
+  font-size: 0.94rem;
+  color: var(--text-primary);
+}
+
+.rating-book-meta {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+.rating-book-score {
+  flex-shrink: 0;
+  font-size: 0.85rem;
+}
+
 .year-delta-banner {
   background: var(--bg-surface-alt);
   border: 1px solid var(--border);
