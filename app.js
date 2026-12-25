@@ -1332,11 +1332,89 @@
       </article>`;
   }
 
+  const COMPOUND_FIRST_NAME_STARTERS = new Set([
+    'ana', 'antonio', 'carlos', 'carmen', 'david', 'diego', 'elena', 'eva',
+    'francisco', 'isabel', 'javier', 'jesus', 'joaquin', 'jorge', 'jose',
+    'juan', 'laura', 'luis', 'manuel', 'maria', 'marta', 'miguel', 'pablo',
+    'paula', 'pedro', 'rafael', 'rosa', 'sara', 'sofia', 'victor',
+    'anne', 'jean', 'john', 'mary', 'pierre', 'sarah'
+  ]);
+
+  const COMPOUND_SECOND_GIVEN_NAMES = new Set([
+    'albert', 'alberto', 'alejandro', 'alfonso', 'alicia', 'alvaro', 'amalia',
+    'ana', 'andres', 'angel', 'angela', 'angeles', 'antonia', 'antonio',
+    'beatriz', 'belen', 'blanca', 'carlos', 'carmen', 'carolina', 'claire',
+    'clara', 'cristina', 'cruz', 'daniel', 'david', 'diego', 'dolores',
+    'eduardo', 'elena', 'elisa', 'emilio', 'enrique', 'esteban', 'esther',
+    'eugenia', 'eva', 'fernando', 'francisca', 'francisco', 'gabriel',
+    'gabriela', 'guillermo', 'hector', 'ignacio', 'ines', 'irene', 'isabel',
+    'ivan', 'jaime', 'javier', 'jesus', 'joaquin', 'jorge', 'jose', 'josefa',
+    'juan', 'juana', 'julia', 'julian', 'laura', 'lorenzo', 'lucia', 'luis',
+    'luisa', 'luz', 'magdalena', 'manuel', 'manuela', 'mar', 'marcos',
+    'margarita', 'maria', 'marina', 'marta', 'martin', 'mateo', 'mercedes',
+    'miguel', 'milagros', 'miriam', 'monica', 'natalia', 'nicolas', 'nieves',
+    'nuria', 'olga', 'oscar', 'pablo', 'paloma', 'patricia', 'paul', 'paula',
+    'paz', 'pedro', 'pilar', 'rafael', 'ramon', 'raquel', 'raul', 'rebeca',
+    'reyes', 'ricardo', 'roberto', 'rocio', 'rodrigo', 'rosa', 'rosario',
+    'ruben', 'salome', 'salvador', 'samuel', 'sandra', 'santiago', 'sara',
+    'sebastian', 'sergio', 'silvia', 'sofia', 'soledad', 'sonia', 'susana',
+    'teresa', 'tomas', 'trinidad', 'valentin', 'veronica', 'vicente',
+    'victor', 'victoria', 'virginia', 'yolanda'
+  ]);
+
+  function normalizeNameToken(token) {
+    return String(token || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toLowerCase()
+      .trim();
+  }
+
+  function isInitialToken(token) {
+    return /^([A-Za-zÁÉÍÓÚÜÑ]\.)+$/.test(token) || /^[A-Za-zÁÉÍÓÚÜÑ]\.?$/.test(token);
+  }
+
   function getAuthorSurnameKey(author) {
-    const first = (author || '').split(/[,;&]/)[0].trim();
-    if (!first) return '';
-    const parts = first.split(/\s+/);
-    return parts[parts.length - 1].toLowerCase();
+    const firstAuthor = (author || '').split(/[;&]|\s+y\s+/i)[0].trim();
+    if (!firstAuthor) return '';
+
+    // Comodín manual: formato "Apellidos, Nombre"
+    if (firstAuthor.includes(',')) {
+      const beforeComma = firstAuthor.split(',')[0].trim();
+      if (beforeComma) return beforeComma.toLowerCase();
+    }
+
+    const parts = firstAuthor.split(/\s+/).filter(Boolean);
+    if (parts.length <= 1) return firstAuthor.toLowerCase();
+
+    let startIdx = 1;
+    const t0 = normalizeNameToken(parts[0]);
+    const t1 = normalizeNameToken(parts[1]);
+    const t2 = normalizeNameToken(parts[2]);
+
+    if (isInitialToken(parts[0])) {
+      // Ej. "J. K. Rowling", "J.K. Rowling", "R. F. Kuang"
+      startIdx = 0;
+      while (startIdx < parts.length - 1 && isInitialToken(parts[startIdx])) {
+        startIdx++;
+      }
+    } else if (t0 === 'maria' && t1 === 'del' && parts.length >= 4) {
+      // Ej. "María del Carmen López García", "María del Mar ..."
+      startIdx = 3;
+    } else if (t0 === 'maria' && t1 === 'de' && (t2 === 'la' || t2 === 'las' || t2 === 'los') && parts.length >= 5) {
+      // Ej. "María de los Ángeles ...", "María de la Cruz ..."
+      startIdx = 4;
+    } else if (parts.length >= 3 && COMPOUND_FIRST_NAME_STARTERS.has(t0) && COMPOUND_SECOND_GIVEN_NAMES.has(t1)) {
+      // Ej. "Juan José Millás", "Ana María Matute", "José Luis Sampedro"
+      startIdx = 2;
+    }
+
+    // Saltar iniciales intermedias: Ej. "George R. R. Martin", "Ursula K. Le Guin"
+    while (startIdx < parts.length - 1 && isInitialToken(parts[startIdx])) {
+      startIdx++;
+    }
+
+    return parts.slice(startIdx).join(' ').toLowerCase();
   }
 
   function renderReadingDateFilterBar(baseBooks) {
@@ -1519,7 +1597,8 @@
             cmp = (b.totalPages || 0) - (a.totalPages || 0);
             break;
           default:
-            cmp = (b.updatedAt || 0) - (a.updatedAt || 0);
+            cmp = (b.addedDate || '').localeCompare(a.addedDate || '')
+              || ((b.createdAt || 0) - (a.createdAt || 0));
             break;
         }
         return cmp !== 0 ? cmp : compareBySeriesThenTitle(a, b);
