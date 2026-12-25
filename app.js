@@ -183,6 +183,8 @@
   let currentSearchFilter = '';
   let currentSort = 'updated';
   let currentStatsTab = 'overview';
+  let ratingStatsYear = 'all';
+  let ratingStatsMonth = 'all';
   let draggedBookId = null;
   let draggedFolderId = null;
   let statsYear = CURRENT_YEAR;
@@ -1621,6 +1623,131 @@
     }
   }
 
+  function renderRatingStatsSection() {
+    const bar = $('#ratingStatsFilterBar');
+    const container = $('#ratingStatsContainer');
+    if (!container) return;
+
+    const allRatedBooks = state.books.filter((b) => Number(b.rating) > 0);
+    const getRatingDate = (b) => (b.finishDate || b.startDate || '').trim();
+
+    const yearCounts = {};
+    allRatedBooks.forEach((b) => {
+      const d = getRatingDate(b);
+      if (/^\d{4}-\d{2}/.test(d)) {
+        const y = d.slice(0, 4);
+        yearCounts[y] = (yearCounts[y] || 0) + 1;
+      }
+    });
+    const years = Object.keys(yearCounts).sort((a, b) => b.localeCompare(a));
+
+    if (ratingStatsYear !== 'all' && !years.includes(ratingStatsYear)) {
+      ratingStatsYear = 'all';
+      ratingStatsMonth = 'all';
+    }
+
+    let monthsHtml = '';
+    if (ratingStatsYear !== 'all') {
+      const monthCounts = {};
+      allRatedBooks.forEach((b) => {
+        const d = getRatingDate(b);
+        if (d.startsWith(`${ratingStatsYear}-`) && /^\d{4}-\d{2}/.test(d)) {
+          const m = d.slice(5, 7);
+          monthCounts[m] = (monthCounts[m] || 0) + 1;
+        }
+      });
+      const months = Object.keys(monthCounts).sort();
+      if (ratingStatsMonth !== 'all' && !months.includes(ratingStatsMonth)) {
+        ratingStatsMonth = 'all';
+      }
+      if (months.length) {
+        const monthPills = months.map((m) => {
+          const mName = MONTHS_FULL_ES[parseInt(m, 10) - 1] || m;
+          return `<button type="button" class="folder-pill ${ratingStatsMonth === m ? 'active' : ''}" data-rating-month="${m}">${mName} <span class="pill-count">${monthCounts[m]}</span></button>`;
+        }).join('');
+        monthsHtml = `
+          <div class="date-filter-row">
+            <span class="folder-label">🗓️ Mes:</span>
+            <button type="button" class="folder-pill ${ratingStatsMonth === 'all' ? 'active' : ''}" data-rating-month="all">Todos</button>
+            ${monthPills}
+          </div>`;
+      }
+    }
+
+    if (bar) {
+      if (years.length > 0) {
+        const yearPills = years.map((y) => `
+          <button type="button" class="folder-pill ${ratingStatsYear === y ? 'active' : ''}" data-rating-year="${y}">${y} <span class="pill-count">${yearCounts[y]}</span></button>
+        `).join('');
+        bar.innerHTML = `
+          <div class="date-filter-row">
+            <span class="folder-label">📅 Año:</span>
+            <button type="button" class="folder-pill ${ratingStatsYear === 'all' ? 'active' : ''}" data-rating-year="all">Todos <span class="pill-count">${allRatedBooks.length}</span></button>
+            ${yearPills}
+          </div>
+          ${monthsHtml}`;
+        bar.classList.remove('hidden');
+      } else {
+        bar.classList.add('hidden');
+        bar.innerHTML = '';
+      }
+    }
+
+    let ratedBooks = allRatedBooks;
+    if (ratingStatsYear !== 'all') {
+      const prefix = ratingStatsMonth !== 'all'
+        ? `${ratingStatsYear}-${ratingStatsMonth}`
+        : `${ratingStatsYear}-`;
+      ratedBooks = allRatedBooks.filter((b) => getRatingDate(b).startsWith(prefix));
+    }
+
+    const overallAvg = ratedBooks.length
+      ? (ratedBooks.reduce((s, b) => s + Number(b.rating), 0) / ratedBooks.length).toFixed(2)
+      : '—';
+
+    const periodLabel = ratingStatsYear === 'all'
+      ? 'Media general'
+      : ratingStatsMonth === 'all'
+        ? `Media en ${ratingStatsYear}`
+        : `Media en ${MONTHS_FULL_ES[parseInt(ratingStatsMonth, 10) - 1] || ratingStatsMonth} ${ratingStatsYear}`;
+
+    const genreRatings = {};
+    ratedBooks.forEach((b) => {
+      const g = b.genre || 'Sin género';
+      if (!genreRatings[g]) genreRatings[g] = { sum: 0, count: 0 };
+      genreRatings[g].sum += Number(b.rating);
+      genreRatings[g].count += 1;
+    });
+
+    const sortedGenreRatings = Object.entries(genreRatings)
+      .map(([g, data]) => ({ genre: g, avg: data.sum / data.count, count: data.count }))
+      .sort((a, b) => b.avg - a.avg || b.count - a.count);
+
+    container.innerHTML = ratedBooks.length
+      ? `
+        <div class="rating-stats-layout">
+          <div class="rating-overall-box">
+            <div class="rating-overall-score">${overallAvg} ★</div>
+            <div style="font-weight:600;margin-top:4px;">${escapeHtml(periodLabel)}</div>
+            <p class="text-muted" style="margin-top:2px;">Sobre ${ratedBooks.length} libro(s) valorado(s)</p>
+          </div>
+          <div class="rating-genre-list">
+            ${sortedGenreRatings.map((item) => `
+              <div>
+                <div class="genre-row-head">
+                  <span>${escapeHtml(item.genre)}</span>
+                  <strong>${item.avg.toFixed(1)} ★ <span class="text-muted">(${item.count})</span></strong>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" style="width:${Math.round((item.avg / 5) * 100)}%"></div>
+                </div>
+              </div>
+            `).join('')}
+          </div>
+        </div>`
+      : '<p class="text-muted">Valora algún libro con estrellas para ver tu media general y por géneros.</p>';
+  }
+
   function renderStatsView() {
     // Populate year selector
     const years = new Set([CURRENT_YEAR]);
@@ -1736,47 +1863,8 @@
       <li><span>Sagas en biblioteca</span><strong>${seriesCount} saga${seriesCount === 1 ? '' : 's'}</strong></li>
       <li><span>Total en lista "Por leer"</span><strong>${state.books.filter((b) => b.status === 'to-read').length} libros</strong></li>`;
 
-    // Average Rating (Overall & By Genre)
-    const ratedBooks = state.books.filter((b) => Number(b.rating) > 0);
-    const overallAvg = ratedBooks.length
-      ? (ratedBooks.reduce((s, b) => s + Number(b.rating), 0) / ratedBooks.length).toFixed(2)
-      : '—';
-
-    const genreRatings = {};
-    ratedBooks.forEach((b) => {
-      const g = b.genre || 'Sin género';
-      if (!genreRatings[g]) genreRatings[g] = { sum: 0, count: 0 };
-      genreRatings[g].sum += Number(b.rating);
-      genreRatings[g].count += 1;
-    });
-
-    const sortedGenreRatings = Object.entries(genreRatings)
-      .map(([g, data]) => ({ genre: g, avg: data.sum / data.count, count: data.count }))
-      .sort((a, b) => b.avg - a.avg || b.count - a.count);
-
-    $('#ratingStatsContainer').innerHTML = ratedBooks.length
-      ? `
-        <div class="rating-stats-layout">
-          <div class="rating-overall-box">
-            <div class="rating-overall-score">${overallAvg} ★</div>
-            <div style="font-weight:600;margin-top:4px;">Media general</div>
-            <p class="text-muted" style="margin-top:2px;">Sobre ${ratedBooks.length} libro(s) valorado(s)</p>
-          </div>
-          <div class="rating-genre-list">
-            ${sortedGenreRatings.map((item) => `
-              <div>
-                <div class="genre-row-head">
-                  <span>${escapeHtml(item.genre)}</span>
-                  <strong>${item.avg.toFixed(1)} ★ <span class="text-muted">(${item.count})</span></strong>
-                </div>
-                <div class="progress-track">
-                  <div class="progress-fill" style="width:${Math.round((item.avg / 5) * 100)}%"></div>
-                </div>
-              </div>
-            `).join('')}
-          </div>
-        </div>`
-      : '<p class="text-muted">Valora algún libro con estrellas para ver tu media general y por géneros.</p>';
+    // Average Rating (Overall & By Genre, with Year & Month filter)
+    renderRatingStatsSection();
 
     // Yearly Comparison
     const yearMetrics = sortedYears.map((y) => {
@@ -2865,6 +2953,21 @@
         currentStatsTab = btn.dataset.statsTab;
         renderStatsTab();
       });
+    });
+
+    $('#ratingStatsFilterBar')?.addEventListener('click', (e) => {
+      const yearBtn = e.target.closest('[data-rating-year]');
+      if (yearBtn) {
+        ratingStatsYear = yearBtn.dataset.ratingYear;
+        ratingStatsMonth = 'all';
+        renderRatingStatsSection();
+        return;
+      }
+      const monthBtn = e.target.closest('[data-rating-month]');
+      if (monthBtn) {
+        ratingStatsMonth = monthBtn.dataset.ratingMonth;
+        renderRatingStatsSection();
+      }
     });
 
     // Book Modal
