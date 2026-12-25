@@ -1632,22 +1632,29 @@
     const getRatingDate = (b) => (b.finishDate || b.startDate || '').trim();
 
     const yearCounts = {};
+    let undatedCount = 0;
     allRatedBooks.forEach((b) => {
       const d = getRatingDate(b);
       if (/^\d{4}-\d{2}/.test(d)) {
         const y = d.slice(0, 4);
         yearCounts[y] = (yearCounts[y] || 0) + 1;
+      } else {
+        undatedCount += 1;
       }
     });
     const years = Object.keys(yearCounts).sort((a, b) => b.localeCompare(a));
 
-    if (ratingStatsYear !== 'all' && !years.includes(ratingStatsYear)) {
+    if (ratingStatsYear !== 'all' && ratingStatsYear !== 'none' && !years.includes(ratingStatsYear)) {
+      ratingStatsYear = 'all';
+      ratingStatsMonth = 'all';
+    }
+    if (ratingStatsYear === 'none' && undatedCount === 0) {
       ratingStatsYear = 'all';
       ratingStatsMonth = 'all';
     }
 
     let monthsHtml = '';
-    if (ratingStatsYear !== 'all') {
+    if (ratingStatsYear !== 'all' && ratingStatsYear !== 'none') {
       const monthCounts = {};
       allRatedBooks.forEach((b) => {
         const d = getRatingDate(b);
@@ -1675,15 +1682,19 @@
     }
 
     if (bar) {
-      if (years.length > 0) {
+      if (years.length > 0 || undatedCount > 0) {
         const yearPills = years.map((y) => `
           <button type="button" class="folder-pill ${ratingStatsYear === y ? 'active' : ''}" data-rating-year="${y}">${y} <span class="pill-count">${yearCounts[y]}</span></button>
         `).join('');
+        const undatedPill = undatedCount > 0
+          ? `<button type="button" class="folder-pill ${ratingStatsYear === 'none' ? 'active' : ''}" data-rating-year="none">Sin fecha <span class="pill-count">${undatedCount}</span></button>`
+          : '';
         bar.innerHTML = `
           <div class="date-filter-row">
             <span class="folder-label">📅 Año:</span>
             <button type="button" class="folder-pill ${ratingStatsYear === 'all' ? 'active' : ''}" data-rating-year="all">Todos <span class="pill-count">${allRatedBooks.length}</span></button>
             ${yearPills}
+            ${undatedPill}
           </div>
           ${monthsHtml}`;
         bar.classList.remove('hidden');
@@ -1694,7 +1705,9 @@
     }
 
     let ratedBooks = allRatedBooks;
-    if (ratingStatsYear !== 'all') {
+    if (ratingStatsYear === 'none') {
+      ratedBooks = allRatedBooks.filter((b) => !/^\d{4}-\d{2}/.test(getRatingDate(b)));
+    } else if (ratingStatsYear !== 'all') {
       const prefix = ratingStatsMonth !== 'all'
         ? `${ratingStatsYear}-${ratingStatsMonth}`
         : `${ratingStatsYear}-`;
@@ -1707,9 +1720,11 @@
 
     const periodLabel = ratingStatsYear === 'all'
       ? 'Media general'
-      : ratingStatsMonth === 'all'
-        ? `Media en ${ratingStatsYear}`
-        : `Media en ${MONTHS_FULL_ES[parseInt(ratingStatsMonth, 10) - 1] || ratingStatsMonth} ${ratingStatsYear}`;
+      : ratingStatsYear === 'none'
+        ? 'Media sin fecha de lectura'
+        : ratingStatsMonth === 'all'
+          ? `Media en ${ratingStatsYear}`
+          : `Media en ${MONTHS_FULL_ES[parseInt(ratingStatsMonth, 10) - 1] || ratingStatsMonth} ${ratingStatsYear}`;
 
     const genreRatings = {};
     ratedBooks.forEach((b) => {
@@ -1722,6 +1737,10 @@
     const sortedGenreRatings = Object.entries(genreRatings)
       .map(([g, data]) => ({ genre: g, avg: data.sum / data.count, count: data.count }))
       .sort((a, b) => b.avg - a.avg || b.count - a.count);
+
+    const sortedRatedBooks = [...ratedBooks].sort((a, b) =>
+      (Number(b.rating) - Number(a.rating)) || a.title.localeCompare(b.title, 'es')
+    );
 
     container.innerHTML = ratedBooks.length
       ? `
@@ -1743,6 +1762,23 @@
                 </div>
               </div>
             `).join('')}
+          </div>
+        </div>
+        <div class="rating-books-section">
+          <div class="rating-books-title">📚 Libros incluidos en esta media (${sortedRatedBooks.length})</div>
+          <div class="rating-books-list">
+            ${sortedRatedBooks.map((b) => {
+              const d = getRatingDate(b);
+              const metaParts = [b.author, b.genre || null, d || null].filter(Boolean);
+              return `
+                <div class="rating-book-row" data-edit-id="${b.id}">
+                  <div class="rating-book-main">
+                    <span class="rating-book-title">${escapeHtml(b.title)}</span>
+                    <span class="rating-book-meta">${escapeHtml(metaParts.join(' · '))}</span>
+                  </div>
+                  <div class="rating-book-score">${renderStars(b.rating)}</div>
+                </div>`;
+            }).join('')}
           </div>
         </div>`
       : '<p class="text-muted">Valora algún libro con estrellas para ver tu media general y por géneros.</p>';
