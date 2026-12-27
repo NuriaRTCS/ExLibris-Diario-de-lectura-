@@ -2011,11 +2011,21 @@
     return { ratedCount: rated.length, rankedGenres, genreStats, rankedAuthors };
   }
 
-  function formatSuggestionItem(raw, reason) {
-    const isbn = (raw.isbn || '').replace(/[^0-9Xx]/g, '');
-    const coverUrl = raw.coverUrl || (isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg` : '');
+  const suggestionCoverCache = new Map();
+  let currentSuggestionDetailId = null;
+
+  function formatSuggestionItem(raw, reason, isVerifiedCover = false) {
+    const key = normalizeSuggestionKey(raw.title, raw.author);
+    const cached = suggestionCoverCache.get(key);
+    const isbn = isVerifiedCover
+      ? (raw.isbn || '').replace(/[^0-9Xx]/g, '')
+      : (cached?.isbn || '');
+    const coverUrl = isVerifiedCover
+      ? (raw.coverUrl || '')
+      : (cached?.coverUrl || '');
     return {
-      id: raw.id || `sug_${normalizeSuggestionKey(raw.title, raw.author)}`,
+      id: raw.id || `sug_${key}`,
+      cacheKey: key,
       title: raw.title,
       author: raw.author || 'Autor desconocido',
       genre: raw.genre || 'Ficción',
@@ -2025,6 +2035,85 @@
       synopsis: raw.synopsis || '',
       reason: reason || `Género: ${raw.genre || 'Ficción'}`
     };
+  }
+
+  function cleanSuggestionTitleForSearch(title) {
+    return String(title || '').replace(/\s*\([^)]*\)\s*/g, ' ').trim();
+  }
+
+  async function resolveSingleSuggestionCover(item) {
+    if (!item || item.coverUrl || suggestionCoverCache.has(item.cacheKey)) {
+      const cached = suggestionCoverCache.get(item?.cacheKey);
+      if (cached && item) {
+        if (cached.coverUrl) item.coverUrl = cached.coverUrl;
+        if (cached.isbn && !item.isbn) item.isbn = cached.isbn;
+      }
+      return;
+    }
+
+    const searchTitle = cleanSuggestionTitleForSearch(item.title);
+    const authorSurname = getAuthorSurnameKey(item.author).split(/\s+/)[0] || '';
+    const normWantedAuthor = normalizeNameToken(authorSurname);
+    const wantedWords = normalizeNameToken(searchTitle).split(/\s+/).filter((w) => w.length >= 3);
+
+    const pickVerifiedDoc = (docs) => {
+      for (const doc of docs) {
+        if (!doc.cover_i) continue;
+        const docAuthors = Array.isArray(doc.author_name) ? doc.author_name.map(normalizeNameToken).join(' ') : '';
+        if (normWantedAuthor && !docAuthors.includes(normWantedAuthor)) continue;
+        const docTitle = normalizeNameToken(doc.title || '');
+        if (wantedWords.length) {
+          const matches = wantedWords.filter((w) => docTitle.includes(w)).length;
+          if (matches / wantedWords.length < 0.5) continue;
+        }
+        const verifiedIsbn = Array.isArray(doc.isbn) ? (doc.isbn.find((i) => /^97[89]/.test(i)) || '') : '';
+        return {
+          coverUrl: `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`,
+          isbn: verifiedIsbn
+        };
+      }
+      return null;
+    };
+
+    try {
+      const urlEs = `https://openlibrary.org/search.json?title=${encodeURIComponent(searchTitle)}&author=${encodeURIComponent(authorSurname)}&language=spa&limit=6`;
+      const resEs = await fetch(urlEs);
+      let match = null;
+      if (resEs.ok) {
+        const dataEs = await resEs.json();
+        match = pickVerifiedDoc(Array.isArray(dataEs.docs) ? dataEs.docs : []);
+      }
+      if (!match) {
+        const urlAny = `https://openlibrary.org/search.json?title=${encodeURIComponent(searchTitle)}&author=${encodeURIComponent(authorSurname)}&limit=6`;
+        const resAny = await fetch(urlAny);
+        if (resAny.ok) {
+          const dataAny = await resAny.json();
+          match = pickVerifiedDoc(Array.isArray(dataAny.docs) ? dataAny.docs : []);
+        }
+      }
+      suggestionCoverCache.set(item.cacheKey, match || { coverUrl: '', isbn: '' });
+      if (match?.coverUrl) {
+        item.coverUrl = match.coverUrl;
+        if (match.isbn && !item.isbn) item.isbn = match.isbn;
+        const idx = currentSuggestionsList.findIndex((s) => s.id === item.id);
+        if (idx !== -1) {
+          const cardCover = document.querySelector(`#suggestionsGrid [data-suggestion-idx="${idx}"] .book-cover-wrap`);
+          if (cardCover) cardCover.innerHTML = renderCoverHtml(item);
+        }
+        if (currentSuggestionDetailId === item.id) {
+          const modalCover = document.querySelector('#suggestionDetailBody .detail-cover');
+          if (modalCover) modalCover.innerHTML = renderCoverHtml(item);
+        }
+      }
+    } catch {
+      suggestionCoverCache.set(item.cacheKey, { coverUrl: '', isbn: '' });
+    }
+  }
+
+  function resolveSuggestionCovers(items) {
+    items.forEach((item) => {
+      if (!item.coverUrl) resolveSingleSuggestionCover(item);
+    });
   }
 
   function pickCuratedBatch(genreFilter, count = 6) {
@@ -2134,7 +2223,7 @@
         const isbn = Array.isArray(doc.isbn) ? (doc.isbn.find((i) => /^97[89]/.test(i)) || doc.isbn[0] || '') : '';
         const coverUrl = doc.cover_i
           ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
-          : (isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg` : '');
+          : '';
 
         shownSuggestionKeys.add(key);
         results.push(formatSuggestionItem({
@@ -2145,7 +2234,7 @@
           isbn,
           coverUrl,
           synopsis: ''
-        }, reason));
+        }, reason, Boolean(coverUrl)));
       }
     } catch (err) {
       console.warn('Error cargando sugerencias en vivo:', err);
@@ -2217,11 +2306,13 @@
       const initialBatch = pickCuratedBatch(currentSuggestionGenre, 6);
       currentSuggestionsList = initialBatch;
       renderSuggestionsGrid();
+      resolveSuggestionCovers(initialBatch);
       if (initialBatch.length < 4) {
         await loadMoreSuggestions(false);
       }
     } else {
       renderSuggestionsGrid();
+      resolveSuggestionCovers(currentSuggestionsList);
     }
   }
 
@@ -2242,6 +2333,7 @@
       if (added.length > 0) {
         currentSuggestionsList = [...currentSuggestionsList, ...added];
         renderSuggestionsGrid();
+        resolveSuggestionCovers(added);
         if (showFeedback) toast(`Añadidas ${added.length} nuevas sugerencias`);
       } else if (showFeedback) {
         toast('No se encontraron más sugerencias nuevas en este momento');
@@ -2255,6 +2347,7 @@
 
   function openSuggestionDetailModal(item) {
     if (!item) return;
+    currentSuggestionDetailId = item.id;
     const query = [item.title, item.author].filter(Boolean).join(' ');
     const casaUrl = `https://www.casadellibro.com/?query=${encodeURIComponent(query)}`;
     const amazonUrl = `https://www.amazon.es/s?k=${encodeURIComponent(query)}`;
@@ -2293,11 +2386,12 @@
       <div class="suggestion-store-actions">
         <a class="btn btn-secondary" href="${escapeHtml(casaUrl)}" target="_blank" rel="noopener noreferrer">📖 Ver en Casa del Libro</a>
         <a class="btn btn-secondary" href="${escapeHtml(amazonUrl)}" target="_blank" rel="noopener noreferrer">🛒 Ver en Amazon.es</a>
-        <button type="button" class="btn btn-primary" id="addSuggestionToLibraryBtn">+ Añadir a «Por leer»</button>
+        <button type="button" class="btn btn-primary" id="addSuggestionToLibraryBtn">+ Añadir</button>
       </div>`;
 
     $('#addSuggestionToLibraryBtn')?.addEventListener('click', () => {
-      addBook({
+      closeSuggestionDetailModal();
+      openBookModal({
         title: item.title,
         author: item.author,
         genre: item.genre,
@@ -2306,16 +2400,14 @@
         coverUrl: item.coverUrl,
         synopsis: item.synopsis,
         status: 'to-read'
-      });
-      closeSuggestionDetailModal();
-      currentSuggestionsList = currentSuggestionsList.filter((s) => s.id !== item.id);
-      renderSuggestionsGrid();
+      }, true);
     });
 
     $('#suggestionDetailModal').classList.remove('hidden');
   }
 
   function closeSuggestionDetailModal() {
+    currentSuggestionDetailId = null;
     $('#suggestionDetailModal')?.classList.add('hidden');
   }
 
