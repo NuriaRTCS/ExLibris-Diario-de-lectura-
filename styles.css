@@ -449,6 +449,7 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-weight: 600;
   font-size: 0.88rem;
   cursor: pointer;
+  text-decoration: none;
   transition: transform 0.1s ease, background 0.15s ease, border-color 0.15s ease;
   white-space: nowrap;
 }
@@ -1400,6 +1401,42 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-size: 0.85rem;
 }
 
+/* Suggestions View */
+.suggestions-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.suggestions-footer {
+  display: flex;
+  justify-content: center;
+  margin-top: 22px;
+}
+
+.suggestion-reason-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 2px 8px;
+  border-radius: 6px;
+  width: fit-content;
+  max-width: 100%;
+}
+
+.suggestion-store-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+  padding-top: 14px;
+  border-top: 1px solid var(--border);
+}
+
 .year-delta-banner {
   background: var(--bg-surface-alt);
   border: 1px solid var(--border);
@@ -1987,9 +2024,9 @@ button, input, select, textarea { font: inherit; color: inherit; }
   align-items: center;
   gap: 2px;
   color: var(--text-muted);
-  font-size: 0.72rem;
+  font-size: 0.68rem;
   cursor: pointer;
-  padding: 4px 6px;
+  padding: 4px 2px;
   flex: 1;
   min-width: 0;
 }

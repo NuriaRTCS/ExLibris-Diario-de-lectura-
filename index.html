@@ -42,6 +42,10 @@
           <span class="nav-icon" aria-hidden="true">📈</span>
           <span>Estadísticas</span>
         </button>
+        <button class="nav-item" data-view="suggestions">
+          <span class="nav-icon" aria-hidden="true">✨</span>
+          <span>Sugerencias</span>
+        </button>
         <button class="nav-item" data-view="settings">
           <span class="nav-icon" aria-hidden="true">⚙️</span>
           <span>Datos y Ajustes</span>
@@ -304,6 +308,27 @@
           </div>
         </section>
 
+        <!-- VIEW: SUGGESTIONS -->
+        <section class="view" id="view-suggestions">
+          <div class="view-header">
+            <div>
+              <h1>Sugerencias literarias</h1>
+              <p class="subtitle" id="suggestionsSubtitle">Recomendaciones personalizadas según tus libros mejor valorados</p>
+            </div>
+            <div class="suggestions-actions">
+              <button type="button" class="btn btn-primary" id="moreSuggestionsBtn">🔄 Pedir más sugerencias</button>
+            </div>
+          </div>
+
+          <div class="status-tabs" id="suggestionsGenreBar" role="tablist" aria-label="Filtrar sugerencias por género"></div>
+
+          <div class="book-grid" id="suggestionsGrid"></div>
+
+          <div class="suggestions-footer">
+            <button type="button" class="btn btn-secondary" id="moreSuggestionsBottomBtn">✨ Cargar más sugerencias</button>
+          </div>
+        </section>
+
         <!-- VIEW: SETTINGS & DATA -->
         <section class="view" id="view-settings">
           <div class="view-header">
@@ -393,6 +418,9 @@
     </button>
     <button class="mobile-nav-item" data-view="stats">
       <span>📈</span><small>Estadísticas</small>
+    </button>
+    <button class="mobile-nav-item" data-view="suggestions">
+      <span>✨</span><small>Sugerencias</small>
     </button>
     <button class="mobile-nav-item" data-view="settings">
       <span>⚙️</span><small>Ajustes</small>
@@ -661,6 +689,17 @@
         </div>
       </div>
       <div class="modal-body" id="bookDetailBody"></div>
+    </div>
+  </div>
+
+  <!-- MODAL: Suggestion Full Details -->
+  <div class="modal-backdrop hidden" id="suggestionDetailModal" role="dialog" aria-modal="true" aria-labelledby="suggestionDetailTitle">
+    <div class="modal-card modal-lg">
+      <div class="modal-header">
+        <h2 id="suggestionDetailTitle">Sugerencia literaria</h2>
+        <button class="icon-btn" id="closeSuggestionDetailBtn" aria-label="Cerrar">✕</button>
+      </div>
+      <div class="modal-body" id="suggestionDetailBody"></div>
     </div>
   </div>
 

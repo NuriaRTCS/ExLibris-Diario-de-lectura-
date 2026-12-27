@@ -185,6 +185,11 @@
   let currentStatsTab = 'overview';
   let ratingStatsYear = 'all';
   let ratingStatsMonth = 'all';
+  let currentSuggestionGenre = 'for-you';
+  let currentSuggestionsList = [];
+  let shownSuggestionKeys = new Set();
+  let suggestionsLivePage = 1;
+  let suggestionsLoading = false;
   let draggedBookId = null;
   let draggedFolderId = null;
   let statsYear = CURRENT_YEAR;
@@ -1033,6 +1038,8 @@
       currentStatsTab = 'overview';
       renderStatsTab();
       renderStatsView();
+    } else if (viewName === 'suggestions') {
+      renderSuggestionsView(currentSuggestionsList.length === 0);
     }
   }
 
@@ -1782,6 +1789,534 @@
           </div>
         </div>`
       : '<p class="text-muted">Valora algún libro con estrellas para ver tu media general y por géneros.</p>';
+  }
+
+  // ========================================================================
+  // Literary Suggestions Engine (Personalized by Ratings + Genre + Live API)
+  // ========================================================================
+
+  const SUGGESTION_GENRES = [
+    'Biografía',
+    'Ciencia Ficción',
+    'Desarrollo Personal',
+    'Divulgación',
+    'Ensayo',
+    'Fantasía',
+    'Ficción',
+    'Historia',
+    'Misterio / Thriller',
+    'Narrativa histórica',
+    'Poesía',
+    'Romance'
+  ];
+
+  const GENRE_OPENLIBRARY_SUBJECTS = {
+    'Biografía': 'biography',
+    'Ciencia Ficción': 'science_fiction',
+    'Desarrollo Personal': 'self-help',
+    'Divulgación': 'science',
+    'Ensayo': 'essays',
+    'Fantasía': 'fantasy',
+    'Ficción': 'fiction',
+    'Historia': 'history',
+    'Misterio / Thriller': 'mystery',
+    'Narrativa histórica': 'historical_fiction',
+    'Poesía': 'poetry',
+    'Romance': 'romance'
+  };
+
+  const CURATED_SUGGESTIONS = [
+    // Romance
+    { title: 'Orgullo y prejuicio', author: 'Jane Austen', genre: 'Romance', totalPages: 424, isbn: '9788491051329', synopsis: 'En la Inglaterra rural de principios del siglo XIX, la inteligente Elizabeth Bennet y el reservado señor Darcy deberán superar el orgullo, los malentendidos y las convenciones sociales para descubrir sus verdaderos sentimientos.' },
+    { title: 'La hipótesis del amor', author: 'Ali Hazelwood', genre: 'Romance', totalPages: 400, isbn: '9788418002854', synopsis: 'Olive Smith, doctoranda en Biología, besa impulsivamente al primer hombre que encuentra para convencer a su amiga de que ha superado a su ex: el temido y brillante profesor Adam Carlsen, con quien pactará una relación falsa.' },
+    { title: 'Un cuento perfecto', author: 'Elísabet Benavent', genre: 'Romance', totalPages: 640, isbn: '9788491291916', synopsis: 'Margot huye de su propia boda y conoce a David, un joven que sobrevive con tres trabajos. Entre viajes, confesiones y humor, ambos idearán un plan para recuperar a sus exparejas sin sospechar lo que nacerá entre ellos.' },
+    { title: 'Nosotros en la luna', author: 'Alice Kellen', genre: 'Romance', totalPages: 480, isbn: '9788408222170', synopsis: 'Una noche mágica en París une a Ginger y Rhys. Aunque sus vidas transcurren en ciudades distintas, comienzan una correspondencia por correo electrónico que transformará su manera de entender el amor y el destino.' },
+    { title: 'Romper el círculo', author: 'Colleen Hoover', genre: 'Romance', totalPages: 400, isbn: '9788408256151', synopsis: 'Lily Bloom cree haber encontrado la vida perfecta junto al neurocirujano Ryle Kincaid, pero la reaparición de su primer amor la obligará a enfrentarse a decisiones difíciles sobre el amor propio y los límites.' },
+    { title: 'La canción de Aquiles', author: 'Madeline Miller', genre: 'Romance', totalPages: 392, isbn: '9788491815068', synopsis: 'Una emotiva reinterpretación de la Ilíada narrada por Patroclo, el joven príncipe exiliado que forja un vínculo profundo e indestructible con Aquiles, el mejor de los griegos, bajo la sombra de la guerra de Troya.' },
+    { title: 'Gente que conocemos en vacaciones', author: 'Emily Henry', genre: 'Romance', totalPages: 416, isbn: '9788408255253', synopsis: 'Poppy y Alex son mejores amigos desde hace una década y cada verano viajan juntos, hasta que algo los distanció hace dos años. Poppy propone un último viaje para intentar arreglarlo todo.' },
+    { title: 'La novela del verano', author: 'Emily Henry', genre: 'Romance', totalPages: 384, isbn: '9788408242857', synopsis: 'Una escritora de novela romántica que ha dejado de creer en el amor y un autor de ficción literaria bloqueado acaban pasando el verano en casas contiguas frente al lago y se retan a intercambiar géneros.' },
+
+    // Fantasía
+    { title: 'El nombre del viento', author: 'Patrick Rothfuss', genre: 'Fantasía', totalPages: 880, isbn: '9788401352836', synopsis: 'En una posada apartada, un hombre legendario conocido como Kvothe relata su verdadera historia: de niño prodigio en una troupe itinerante a estudiante de magia en la Universidad y perseguidor de los misteriosos Chandrian.' },
+    { title: 'El imperio final (Nacidos de la Bruma 1)', author: 'Brandon Sanderson', genre: 'Fantasía', totalPages: 672, isbn: '9788466658898', synopsis: 'En un mundo cubierto de ceniza gobernado por el inmortal Lord Legislador, Kelsier recluta a una joven ladrona llamada Vin con poderes alománticos para ejecutar el golpe imposible: derrocar al imperio.' },
+    { title: 'El camino de los reyes', author: 'Brandon Sanderson', genre: 'Fantasía', totalPages: 1200, isbn: '9788466657662', synopsis: 'En Roshar, un planeta azotado por tormentas colosales, los destinos de un cirujano convertido en esclavo, un noble atormentado por visiones y una joven erudita convergen ante el regreso de una amenaza ancestral.' },
+    { title: 'Circe', author: 'Madeline Miller', genre: 'Fantasía', totalPages: 448, isbn: '9788491813866', synopsis: 'Desterrada por Zeus a la isla de Eea por practicar la brujería, la ninfa Circe perfecciona su arte y se cruza con figuras míticas como el Minotauro, Dédalo, Medea y Odiseo mientras reivindica su propio poder.' },
+    { title: 'El priorato del naranjo', author: 'Samantha Shannon', genre: 'Fantasía', totalPages: 864, isbn: '9788417347536', synopsis: 'Un mundo dividido entre Oriente y Occidente se enfrenta al despertar del temible dragón Sin Nombre. Una reina sin heredero, una maga infiltrada y una jinete de dragones deberán unir fuerzas.' },
+    { title: 'Alas de sangre', author: 'Rebecca Yarros', genre: 'Fantasía', totalPages: 736, isbn: '9788408279990', synopsis: 'Violet Sorrengail esperaba llevar una vida tranquila entre libros, pero su madre la obliga a ingresar en el brutal Colegio de Guerra de Basgiath para convertirse en jinete de dragones.' },
+    { title: 'Seis de cuervos', author: 'Leigh Bardugo', genre: 'Fantasía', totalPages: 544, isbn: '9788416517039', synopsis: 'Kaz Brekker, un prodigio criminal de Ketterdam, reúne a seis inadaptados con habilidades letales para infiltrarse en la fortaleza mejor vigilada del mundo y rescatar a un científico.' },
+    { title: 'La casa en el mar más azul', author: 'TJ Klune', genre: 'Fantasía', totalPages: 416, isbn: '9788418037122', synopsis: 'Linus Baker, un meticuloso trabajador social del Departamento de Juventud Mágica, es enviado a inspeccionar un orfanato secreto en una isla donde viven seis niños extraordinarios y su enigmático cuidador.' },
+
+    // Narrativa histórica
+    { title: 'Los pilares de la Tierra', author: 'Ken Follett', genre: 'Narrativa histórica', totalPages: 1040, isbn: '9788466353250', synopsis: 'En la Inglaterra del siglo XII, marcada por la guerra civil y las intrigas eclesiásticas, un maestro constructor, un prior idealista y una noble luchan durante décadas para levantar una catedral gótica.' },
+    { title: 'La catedral del mar', author: 'Ildefonso Falcones', genre: 'Narrativa histórica', totalPages: 672, isbn: '9788499088044', synopsis: 'En la Barcelona del siglo XIV, Arnau Estanyol escapa de la servidumbre feudal y asciende desde humilde bastaix que carga piedras para Santa María del Mar hasta convertirse en un hombre libre perseguido por la Inquisición.' },
+    { title: 'El tiempo entre costuras', author: 'María Dueñas', genre: 'Narrativa histórica', totalPages: 640, isbn: '9788484608110', synopsis: 'La joven modista Sira Quiroga abandona Madrid justo antes de la Guerra Civil y acaba abriendo un exclusivo taller de alta costura en el protectorado de Marruecos, donde se verá envuelta en el espionaje internacional.' },
+    { title: 'Yo, Julia', author: 'Santiago Posteguillo', genre: 'Narrativa histórica', totalPages: 704, isbn: '9788408197409', synopsis: 'Año 192 d. C.: mientras el Imperio romano se desgarra en una lucha sangrienta por el trono tras el asesinato de Cómodo, Julia Domna despliega una brillante estrategia política para fundar una nueva dinastía.' },
+    { title: 'La luz que no puedes ver', author: 'Anthony Doerr', genre: 'Narrativa histórica', totalPages: 664, isbn: '9788483657805', synopsis: 'Durante la Segunda Guerra Mundial, los caminos de Marie-Laure, una niña francesa ciega refugiada en Saint-Malo, y Werner, un joven alemán experto en radios, se cruzan en medio de la devastación.' },
+    { title: 'El médico', author: 'Noah Gordon', genre: 'Narrativa histórica', totalPages: 768, isbn: '9788499180410', synopsis: 'En el siglo XI, el joven huérfano Rob J. Cole emprende un extraordinario viaje desde Londres hasta Persia para estudiar medicina junto al legendario Avicena.' },
+    { title: 'La ladrona de libros', author: 'Markus Zusak', genre: 'Narrativa histórica', totalPages: 544, isbn: '9788498381405', synopsis: 'Narrada por la propia Muerte, cuenta la historia de Liesel Meminger, una niña que aprende a leer en la Alemania nazi y encuentra consuelo robando libros y compartiéndolos en los refugios.' },
+    { title: 'Patria', author: 'Fernando Aramburu', genre: 'Narrativa histórica', totalPages: 648, isbn: '9788490663196', synopsis: 'El día en que ETA anuncia el abandono de las armas, Bittori regresa a su pueblo vasco para buscar respuestas sobre el asesinato de su marido, removiendo las heridas de dos familias vecinas.' },
+
+    // Misterio / Thriller
+    { title: 'La chica de nieve', author: 'Javier Castillo', genre: 'Misterio / Thriller', totalPages: 512, isbn: '9788491292661', synopsis: 'Durante la cabalgata de Acción de Gracias en Nueva York, una niña de tres años desaparece entre la multitud. Años después, una periodista en prácticas recibe una cinta que reabre el caso.' },
+    { title: 'Reina Roja', author: 'Juan Gómez-Jurado', genre: 'Misterio / Thriller', totalPages: 568, isbn: '9788466664417', synopsis: 'Antonia Scott posee un cociente intelectual prodigioso y forma parte de un proyecto secreto policial. Junto al inspector Jon Gutiérrez deberá resolver un secuestro que amenaza a las élites europeas.' },
+    { title: 'La verdad sobre el caso Harry Quebert', author: 'Joël Dicker', genre: 'Misterio / Thriller', totalPages: 672, isbn: '9788420414065', synopsis: 'El joven escritor Marcus Goldman investiga el asesinato de una adolescente ocurrido treinta años atrás cuando el cadáver aparece en el jardín de su mentor, el célebre novelista Harry Quebert.' },
+    { title: 'El silencio de la ciudad blanca', author: 'Eva García Sáenz de Urturi', genre: 'Misterio / Thriller', totalPages: 480, isbn: '9788408154167', synopsis: 'En Vitoria aparecen dos cadáveres desnudos en la cripta de la Catedral Vieja, siguiendo el mismo ritual de unos crímenes ocurridos veinte años antes cuyo culpable está a punto de salir de prisión.' },
+    { title: 'La paciente silenciosa', author: 'Alex Michaelides', genre: 'Misterio / Thriller', totalPages: 368, isbn: '9788420435572', synopsis: 'Alicia Berenson disparó cinco veces a su marido y desde entonces no ha vuelto a pronunciar una sola palabra. Un psicoterapeuta obsesionado con su caso intenta descubrir qué ocurrió realmente.' },
+    { title: 'Diez negritos (Y no quedó ninguno)', author: 'Agatha Christie', genre: 'Misterio / Thriller', totalPages: 256, isbn: '9788467045390', synopsis: 'Diez desconocidos son invitados a una mansión aislada en una isla. Uno tras otro comienzan a morir siguiendo la inquietante letra de una antigua canción infantil.' },
+    { title: 'El guardián invisible', author: 'Dolores Redondo', genre: 'Misterio / Thriller', totalPages: 432, isbn: '9788423346257', synopsis: 'La inspectora Amaia Salazar regresa al valle navarro del Baztán para investigar los asesinatos de varias adolescentes que parecen seguir un patrón ligado a la mitología local.' },
+    { title: 'La asistenta', author: 'Freida McFadden', genre: 'Misterio / Thriller', totalPages: 344, isbn: '9788491297956', synopsis: 'Millie acepta un trabajo como empleada doméstica interna en la lujosa casa de los Winchester. Pronto descubre que la puerta de su habitación en el ático solo se cierra por fuera.' },
+
+    // Ficción
+    { title: 'Cien años de soledad', author: 'Gabriel García Márquez', genre: 'Ficción', totalPages: 496, isbn: '9788497592208', synopsis: 'La mítica saga de siete generaciones de la familia Buendía en el pueblo ficticio de Macondo, donde lo cotidiano y lo maravilloso se funden en una de las cumbres de la literatura universal.' },
+    { title: 'Cometas en el cielo', author: 'Khaled Hosseini', genre: 'Ficción', totalPages: 416, isbn: '9788498383430', synopsis: 'En el Kabul de los años setenta, Amir y Hassan comparten una infancia inseparable marcada por las cometas, hasta que una traición cambia sus vidas para siempre y abre un largo camino hacia la redención.' },
+    { title: 'La biblioteca de la medianoche', author: 'Matt Haig', genre: 'Ficción', totalPages: 336, isbn: '9788413621654', synopsis: 'Entre la vida y la muerte existe una biblioteca infinita donde cada libro permite a Nora Seed probar una versión distinta de su vida si hubiera tomado otras decisiones.' },
+    { title: 'Tokio Blues (Norwegian Wood)', author: 'Haruki Murakami', genre: 'Ficción', totalPages: 384, isbn: '9788483835043', synopsis: 'Al escuchar una canción de los Beatles, Toru Watanabe evoca su juventud en el Tokio de finales de los sesenta, marcada por el amor melancólico hacia Naoko y la vitalidad arrolladora de Midori.' },
+    { title: 'Los siete maridos de Evelyn Hugo', author: 'Taylor Jenkins Reid', genre: 'Ficción', totalPages: 416, isbn: '9788416517275', synopsis: 'La legendaria actriz de Hollywood Evelyn Hugo decide contar por fin la verdad sobre su glamurosa y escandalosa vida a una periodista desconocida, revelando quién fue el verdadero amor de su vida.' },
+    { title: 'El retrato de Dorian Gray', author: 'Oscar Wilde', genre: 'Ficción', totalPages: 288, isbn: '9788491051961', synopsis: 'Un joven de extraordinaria belleza desea conservar su juventud eterna mientras un retrato suyo envejece y refleja el peso moral de cada uno de sus excesos.' },
+    { title: 'Un caballero en Moscú', author: 'Amor Towles', genre: 'Ficción', totalPages: 512, isbn: '9788498388206', synopsis: 'Condenado en 1922 a pasar el resto de su vida confinado en el hotel Metropol de Moscú, el conde Aleksandr Rostov descubre que la verdadera libertad puede florecer dentro de cuatro paredes.' },
+    { title: 'Mil soles espléndidos', author: 'Khaled Hosseini', genre: 'Ficción', totalPages: 448, isbn: '9788498381986', synopsis: 'Dos mujeres afganas de generaciones distintas, Mariam y Laila, forjan un vínculo tan profundo como el de una madre y una hija para sobrevivir a décadas de guerra y opresión.' },
+
+    // Ciencia Ficción
+    { title: 'El problema de los tres cuerpos', author: 'Cixin Liu', genre: 'Ciencia Ficción', totalPages: 416, isbn: '9788466659734', synopsis: 'Una señal enviada al espacio durante la Revolución Cultural china llega a una civilización alienígena al borde del colapso, desencadenando una cuenta atrás que dividirá a la humanidad.' },
+    { title: '1984', author: 'George Orwell', genre: 'Ciencia Ficción', totalPages: 352, isbn: '9788499890944', synopsis: 'En un Estado totalitario vigilado por el Gran Hermano, Winston Smith trabaja reescribiendo el pasado en el Ministerio de la Verdad mientras sueña en secreto con la libertad y el amor.' },
+    { title: 'El marciano', author: 'Andy Weir', genre: 'Ciencia Ficción', totalPages: 408, isbn: '9788466655057', synopsis: 'Dado por muerto tras una tormenta de arena en Marte, el astronauta y botánico Mark Watney deberá usar su ingenio científico y sentido del humor para sobrevivir solo en el planeta rojo.' },
+    { title: 'Fahrenheit 451', author: 'Ray Bradbury', genre: 'Ciencia Ficción', totalPages: 208, isbn: '9788466345408', synopsis: 'Guy Montag es un bombero encargado de quemar libros en una sociedad anestesiada por las pantallas, hasta que una joven vecina despierta su curiosidad por lo que esconden las páginas prohibidas.' },
+    { title: 'Fundación', author: 'Isaac Asimov', genre: 'Ciencia Ficción', totalPages: 256, isbn: '9788497599245', synopsis: 'El matemático Hari Seldon predice mediante la psicohistoria la caída del Imperio Galáctico y crea una enciclopedia secreta en el confín de la galaxia para acortar milenios de barbarie.' },
+    { title: 'El juego de Ender', author: 'Orson Scott Card', genre: 'Ciencia Ficción', totalPages: 368, isbn: '9788466653015', synopsis: 'Ante una inminente invasión extraterrestre, el brillante niño Ender Wiggin es reclutado en una escuela militar orbital donde los juegos de estrategia esconden una prueba definitiva.' },
+    { title: 'Un mundo feliz', author: 'Aldous Huxley', genre: 'Ciencia Ficción', totalPages: 256, isbn: '9788497594257', synopsis: 'En una sociedad futurista donde los humanos son diseñados en laboratorio y condicionados para ser felices mediante el consumo y la droga soma, un forastero cuestiona el precio de esa perfección.' },
+    { title: 'La mano izquierda de la oscuridad', author: 'Ursula K. Le Guin', genre: 'Ciencia Ficción', totalPages: 320, isbn: '9788445007334', synopsis: 'Un enviado terrestre llega al helado planeta Gueden para negociar su incorporación a la alianza interplanetaria, enfrentándose a una cultura sin género binario y a una épica travesía por el hielo.' },
+
+    // Ensayo
+    { title: 'Una habitación propia', author: 'Virginia Woolf', genre: 'Ensayo', totalPages: 160, isbn: '9788432214691', synopsis: 'A partir de dos conferencias célebres, Virginia Woolf reflexiona con lucidez e ironía sobre la relación entre las mujeres, la independencia económica y la creación literaria.' },
+    { title: 'La sociedad del cansancio', author: 'Byung-Chul Han', genre: 'Ensayo', totalPages: 128, isbn: '9788425428685', synopsis: 'Un ensayo breve e incisivo que analiza cómo la cultura actual del rendimiento y la autoexigencia genera agotamiento, ansiedad y pérdida de la contemplación.' },
+    { title: 'El arte de amar', author: 'Erich Fromm', genre: 'Ensayo', totalPages: 176, isbn: '9788449308529', synopsis: 'Erich Fromm plantea que amar no es un sentimiento pasajero que simplemente ocurre, sino un arte que requiere conocimiento, responsabilidad, respeto y esfuerzo consciente.' },
+    { title: 'Cartas a un joven poeta', author: 'Rainer Maria Rilke', genre: 'Ensayo', totalPages: 128, isbn: '9788420673967', synopsis: 'Diez cartas luminosas en las que Rilke aconseja a un aspirante a escritor sobre la vocación artística, la soledad, la paciencia y la fidelidad a la propia voz interior.' },
+    { title: 'Elogio de la lentitud', author: 'Carl Honoré', genre: 'Ensayo', totalPages: 304, isbn: '9788498672947', synopsis: 'Un recorrido ameno y documentado por el movimiento Slow que cuestiona la obsesión moderna por la prisa y propone recuperar el ritmo adecuado en el trabajo, la comida y el ocio.' },
+    { title: 'Contra la lectura', author: 'Mikita Brottman', genre: 'Ensayo', totalPages: 240, isbn: '9788416771745', synopsis: 'Una reflexión provocadora y divertida sobre nuestros hábitos como lectores, el esnobismo literario y el verdadero placer que nos une a los libros.' },
+    { title: 'Sobre la brevedad de la vida', author: 'Séneca', genre: 'Ensayo', totalPages: 112, isbn: '9788417430252', synopsis: 'Un clásico atemporal de la filosofía estoica que recuerda que no disponemos de poco tiempo, sino que desperdiciamos mucho en distracciones que nos impiden vivir plenamente.' },
+    { title: 'El mundo y sus demonios', author: 'Carl Sagan', genre: 'Ensayo', totalPages: 496, isbn: '9788408058199', synopsis: 'Una defensa apasionada del pensamiento crítico y el método científico como la mejor vela en la oscuridad frente a las supersticiones y la desinformación.' },
+
+    // Historia
+    { title: 'SPQR: Una historia de la antigua Roma', author: 'Mary Beard', genre: 'Historia', totalPages: 664, isbn: '9788498929553', synopsis: 'La historiadora Mary Beard reconstruye con rigor y cercanía cómo una pequeña aldea del centro de Italia se transformó en el mayor imperio del Mediterráneo.' },
+    { title: 'Imperiofobia y leyenda negra', author: 'María Elvira Roca Barea', genre: 'Historia', totalPages: 488, isbn: '9788416854233', synopsis: 'Un análisis histórico sobre los prejuicios y relatos propagandísticos surgidos en torno a los grandes imperios, con especial atención a la Monarquía Hispánica.' },
+    { title: 'Armas, gérmenes y acero', author: 'Jared Diamond', genre: 'Historia', totalPages: 592, isbn: '9788499084152', synopsis: 'Una ambiciosa investigación interdisciplinar sobre cómo la geografía, la agricultura y los factores ambientales moldearon el desarrollo desigual de las civilizaciones humanas.' },
+    { title: 'La ruta de la seda', author: 'Peter Frankopan', genre: 'Historia', totalPages: 752, isbn: '9788416771301', synopsis: 'Una historia global contada desde el corazón de Eurasia, mostrando cómo el comercio, las religiones y los imperios conectaron Oriente y Occidente durante dos milenios.' },
+    { title: 'Historia de España contada para escépticos', author: 'Juan Eslava Galán', genre: 'Historia', totalPages: 544, isbn: '9788408094845', synopsis: 'Un repaso ameno, irónico y desmitificador por los episodios clave de la historia de España desde la prehistoria hasta el siglo XXI.' },
+    { title: 'Los barcos de la libertad', author: 'Antony Beevor', genre: 'Historia', totalPages: 640, isbn: '9788498924251', synopsis: 'Un relato detallado y humano de los grandes acontecimientos bélicos del siglo XX narrados a través de diarios, testimonios y documentos de archivo.' },
+    { title: 'Breve historia del mundo', author: 'Ernst H. Gombrich', genre: 'Historia', totalPages: 352, isbn: '9788499420097', synopsis: 'Escrito originalmente para lectores jóvenes y disfrutado por adultos de todo el mundo, resume con claridad y calidez la aventura de la humanidad desde las cavernas hasta el siglo XX.' },
+    { title: 'Stalingrado', author: 'Antony Beevor', genre: 'Historia', totalPages: 608, isbn: '9788484321293', synopsis: 'Crónica sobrecogedora de la batalla decisiva de la Segunda Guerra Mundial, reconstruida desde ambos bandos con rigor histórico y pulso narrativo.' },
+
+    // Divulgación
+    { title: 'Una breve historia de casi todo', author: 'Bill Bryson', genre: 'Divulgación', totalPages: 640, isbn: '9788498672916', synopsis: 'Con humor e ingenio contagiosos, Bill Bryson explica desde el Big Bang hasta la aparición del ser humano, presentando a los excéntricos científicos detrás de cada gran hallazgo.' },
+    { title: 'Cosmos', author: 'Carl Sagan', genre: 'Divulgación', totalPages: 384, isbn: '9788408053040', synopsis: 'Un viaje poético y riguroso por el universo, la evolución de la vida, la exploración espacial y la historia del conocimiento humano.' },
+    { title: 'El gen egoísta', author: 'Richard Dawkins', genre: 'Divulgación', totalPages: 416, isbn: '9788434501782', synopsis: 'Una obra clave de la biología evolutiva que explica de forma accesible cómo funciona la selección natural desde la perspectiva de los genes.' },
+    { title: 'Pensar rápido, pensar despacio', author: 'Daniel Kahneman', genre: 'Divulgación', totalPages: 672, isbn: '9788490322505', synopsis: 'El premio Nobel de Economía desvela los dos sistemas que gobiernan nuestra mente: uno rápido e intuitivo y otro lento y deliberativo, mostrando los sesgos que condicionan nuestras decisiones.' },
+    { title: 'Breves respuestas a las grandes preguntas', author: 'Stephen Hawking', genre: 'Divulgación', totalPages: 256, isbn: '9788491990437', synopsis: 'El testamento intelectual de Stephen Hawking, donde responde con claridad a cuestiones sobre el origen del universo, los agujeros negros, los viajes en el tiempo y la inteligencia artificial.' },
+    { title: 'El hombre que confundió a su mujer con un sombrero', author: 'Oliver Sacks', genre: 'Divulgación', totalPages: 320, isbn: '9788433966780', synopsis: 'Veinte relatos clínicos fascinantes y profundamente humanos en los que el neurólogo Oliver Sacks explora los misterios de la memoria, la percepción y la identidad.' },
+    { title: 'Por qué dormimos', author: 'Matthew Walker', genre: 'Divulgación', totalPages: 432, isbn: '9788417664022', synopsis: 'Un neurocientífico explica todo lo que sucede en nuestro cerebro y cuerpo mientras dormimos y por qué el descanso es esencial para la memoria, la salud y la creatividad.' },
+    { title: 'La vida secreta de los árboles', author: 'Peter Wohlleben', genre: 'Divulgación', totalPages: 272, isbn: '9788491111160', synopsis: 'Un guarda forestal alemán revela cómo los árboles se comunican bajo tierra, comparten nutrientes y se protegen mutuamente formando auténticas comunidades en el bosque.' },
+
+    // Desarrollo Personal
+    { title: 'Hábitos atómicos', author: 'James Clear', genre: 'Desarrollo Personal', totalPages: 336, isbn: '9788418118036', synopsis: 'Un método práctico y basado en evidencia para construir buenos hábitos y abandonar los malos mediante pequeños cambios diarios que se multiplican con el tiempo.' },
+    { title: 'El hombre en busca de sentido', author: 'Viktor E. Frankl', genre: 'Desarrollo Personal', totalPages: 168, isbn: '9788425432026', synopsis: 'El psiquiatra Viktor Frankl relata su experiencia como prisionero en los campos de concentración y expone la logoterapia: cómo encontrar un propósito vital incluso en la adversidad extrema.' },
+    { title: 'Cómo hacer que te pasen cosas buenas', author: 'Marian Rojas Estapé', genre: 'Desarrollo Personal', totalPages: 240, isbn: '9788467053302', synopsis: 'Combinando psiquiatría, neurociencia y consejos prácticos, la autora explica cómo gestionar el estrés, educar la atención y comprender nuestras emociones.' },
+    { title: 'Los 7 hábitos de la gente altamente efectiva', author: 'Stephen R. Covey', genre: 'Desarrollo Personal', totalPages: 480, isbn: '9788408143987', synopsis: 'Un clásico sobre eficacia personal e interpersonal que propone siete principios atemporales centrados en la proactividad, las prioridades y la escucha empática.' },
+    { title: 'Encuentra tu persona vitamina', author: 'Marian Rojas Estapé', genre: 'Desarrollo Personal', totalPages: 312, isbn: '9788467062212', synopsis: 'Un libro cercano sobre el apego, la oxitocina y las relaciones sanas que nos impulsan, nos cuidan y mejoran nuestro bienestar emocional.' },
+    { title: 'El poder del ahora', author: 'Eckhart Tolle', genre: 'Desarrollo Personal', totalPages: 256, isbn: '9788484452065', synopsis: 'Una guía práctica para acallar el ruido mental, soltar la ansiedad por el pasado o el futuro y cultivar la presencia consciente en el momento actual.' },
+    { title: 'Céntrate (Deep Work)', author: 'Cal Newport', genre: 'Desarrollo Personal', totalPages: 312, isbn: '9788499426549', synopsis: 'Estrategias concretas para recuperar la capacidad de concentración profunda en un mundo lleno de notificaciones y distracciones digitales.' },
+    { title: 'El monje que vendió su Ferrari', author: 'Robin Sharma', genre: 'Desarrollo Personal', totalPages: 224, isbn: '9788499087122', synopsis: 'A través de una fábula espiritual, un abogado de éxito que sufre un colapso viaja al Himalaya y regresa con siete virtudes para vivir con equilibrio, propósito y serenidad.' },
+
+    // Biografía
+    { title: 'Steve Jobs', author: 'Walter Isaacson', genre: 'Biografía', totalPages: 744, isbn: '9788499921181', synopsis: 'La biografía definitiva del cofundador de Apple, basada en más de cuarenta entrevistas exclusivas con Jobs y su entorno, retratando su genio creativo y su carácter perfeccionista.' },
+    { title: 'Una tierra prometida', author: 'Barack Obama', genre: 'Biografía', totalPages: 912, isbn: '9788418006791', synopsis: 'Las memorias presidenciales de Barack Obama, desde sus inicios políticos hasta los momentos decisivos de su primer mandato en la Casa Blanca.' },
+    { title: 'Diario de Ana Frank', author: 'Ana Frank', genre: 'Biografía', totalPages: 368, isbn: '9788497593069', synopsis: 'El testimonio conmovedor y lúcido de una adolescente judía que pasó dos años escondida con su familia en una buhardilla de Ámsterdam durante la ocupación nazi.' },
+    { title: 'Open: Memorias', author: 'Andre Agassi', genre: 'Biografía', totalPages: 480, isbn: '9788492966967', synopsis: 'Una de las autobiografías deportivas más aclamadas: el sincero relato de un campeón de tenis que confiesa haber odiado el deporte que lo convirtió en leyenda.' },
+    { title: 'Una educación', author: 'Tara Westover', genre: 'Biografía', totalPages: 432, isbn: '9788426405333', synopsis: 'Nacida en una familia aislada en las montañas de Idaho sin ir nunca a la escuela, Tara Westover aprende por sí misma hasta llegar a Cambridge en una historia sobrecogedora sobre familia e identidad.' },
+    { title: 'El mundo de ayer', author: 'Stefan Zweig', genre: 'Biografía', totalPages: 552, isbn: '9788495359490', synopsis: 'Las memorias magistrales de Stefan Zweig evocan la Europa culta de antes de las guerras mundiales y el doloroso exilio frente al avance del totalitarismo.' },
+    { title: 'Mi historia (Becoming)', author: 'Michelle Obama', genre: 'Biografía', totalPages: 528, isbn: '9788401021909', synopsis: 'Un relato íntimo y honesto sobre la infancia de Michelle Obama en Chicago, su carrera profesional, la maternidad y sus ocho años como primera dama.' },
+    { title: 'Leonardo da Vinci', author: 'Walter Isaacson', genre: 'Biografía', totalPages: 736, isbn: '9788499928203', synopsis: 'A partir de miles de páginas de sus cuadernos de notas, Isaacson muestra cómo la curiosidad insaciable de Leonardo unió arte, anatomía, ingeniería y ciencia.' },
+
+    // Poesía
+    { title: 'Veinte poemas de amor y una canción desesperada', author: 'Pablo Neruda', genre: 'Poesía', totalPages: 128, isbn: '9788437601038', synopsis: 'El poemario más célebre en lengua española: una celebración apasionada y melancólica del amor juvenil, el deseo y la ausencia.' },
+    { title: 'Romancero gitano', author: 'Federico García Lorca', genre: 'Poesía', totalPages: 160, isbn: '9788437600727', synopsis: 'Dieciocho romances cargados de simbolismo, luna, música y tragedia que funden la tradición popular andaluza con la vanguardia poética.' },
+    { title: 'Rimas y leyendas', author: 'Gustavo Adolfo Bécquer', genre: 'Poesía', totalPages: 320, isbn: '9788437601403', synopsis: 'La cumbre del Romanticismo español, donde versos íntimos y musicales conviven con relatos de misterio, amor imposible y atmósfera gótica.' },
+    { title: 'Campos de Castilla', author: 'Antonio Machado', genre: 'Poesía', totalPages: 256, isbn: '9788437608457', synopsis: 'Un canto sereno y profundo al paisaje castellano, el paso del tiempo, la memoria y la reflexión sobre España.' },
+    { title: 'Otras maneras de usar la boca', author: 'Rupi Kaur', genre: 'Poesía', totalPages: 208, isbn: '9788467050042', synopsis: 'Poesía contemporánea directa e ilustrada dividida en cuatro capítulos sobre el dolor, el amor, la ruptura y la sanación.' },
+    { title: 'Antología poética', author: 'Mario Benedetti', genre: 'Poesía', totalPages: 288, isbn: '9788420673226', synopsis: 'Una selección esencial de los poemas más queridos de Benedetti, escritos con sencillez luminosa sobre el amor cotidiano, la ternura y el compromiso.' },
+    { title: 'Poesía completa', author: 'Alejandra Pizarnik', genre: 'Poesía', totalPages: 472, isbn: '9788426418029', synopsis: 'Versos intensos, breves y magnéticos que exploran el lenguaje, la noche, el silencio y la fragilidad del ser.' },
+    { title: 'La voz a ti debida', author: 'Pedro Salinas', genre: 'Poesía', totalPages: 144, isbn: '9788437601441', synopsis: 'Considerado uno de los grandes poemarios amorosos del siglo XX, recorre la invención del amor y la búsqueda del tú más allá de las apariencias.' }
+  ];
+
+  function normalizeSuggestionKey(title, author) {
+    const t = String(title || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    const a = String(author || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    return `${t}__${a.split(' ')[0] || ''}`;
+  }
+
+  function getOwnedBookTitleSet() {
+    const set = new Set();
+    state.books.forEach((b) => {
+      const t = String(b.title || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+      if (t) set.add(t);
+    });
+    return set;
+  }
+
+  function isBookAlreadyOwned(title, ownedTitles) {
+    const t = String(title || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+    if (!t) return true;
+    if (ownedTitles.has(t)) return true;
+    for (const owned of ownedTitles) {
+      if (owned.length >= 6 && (t.startsWith(owned) || owned.startsWith(t))) return true;
+    }
+    return false;
+  }
+
+  function getUserTasteProfile() {
+    const rated = state.books.filter((b) => Number(b.rating) > 0);
+    const genreStats = {};
+    const favAuthors = new Map();
+
+    rated.forEach((b) => {
+      const r = Number(b.rating);
+      const weight = r >= 4 ? r * 2 : r >= 3 ? r : r * 0.3;
+      const g1 = normalizeGenreName(b.genre);
+      const g2 = normalizeGenreName(b.secondaryGenre);
+      if (g1) {
+        if (!genreStats[g1]) genreStats[g1] = { score: 0, sum: 0, count: 0 };
+        genreStats[g1].score += weight;
+        genreStats[g1].sum += r;
+        genreStats[g1].count += 1;
+      }
+      if (g2 && g2 !== g1) {
+        if (!genreStats[g2]) genreStats[g2] = { score: 0, sum: 0, count: 0 };
+        genreStats[g2].score += weight * 0.6;
+        genreStats[g2].sum += r;
+        genreStats[g2].count += 1;
+      }
+      if (r >= 4 && b.author) {
+        const prev = favAuthors.get(b.author) || 0;
+        favAuthors.set(b.author, Math.max(prev, r));
+      }
+    });
+
+    const rankedGenres = Object.entries(genreStats)
+      .map(([genre, d]) => ({ genre, score: d.score, avg: d.sum / d.count, count: d.count }))
+      .sort((a, b) => b.score - a.score || b.avg - a.avg);
+
+    const rankedAuthors = Array.from(favAuthors.entries())
+      .sort((a, b) => b[1] - a[1])
+      .map(([author, rating]) => ({ author, rating }));
+
+    return { ratedCount: rated.length, rankedGenres, genreStats, rankedAuthors };
+  }
+
+  function formatSuggestionItem(raw, reason) {
+    const isbn = (raw.isbn || '').replace(/[^0-9Xx]/g, '');
+    const coverUrl = raw.coverUrl || (isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg` : '');
+    return {
+      id: raw.id || `sug_${normalizeSuggestionKey(raw.title, raw.author)}`,
+      title: raw.title,
+      author: raw.author || 'Autor desconocido',
+      genre: raw.genre || 'Ficción',
+      totalPages: Number(raw.totalPages) || 0,
+      isbn,
+      coverUrl,
+      synopsis: raw.synopsis || '',
+      reason: reason || `Género: ${raw.genre || 'Ficción'}`
+    };
+  }
+
+  function pickCuratedBatch(genreFilter, count = 6) {
+    const owned = getOwnedBookTitleSet();
+    const profile = getUserTasteProfile();
+    const candidates = [];
+
+    CURATED_SUGGESTIONS.forEach((item) => {
+      if (genreFilter !== 'for-you' && item.genre !== genreFilter) return;
+      if (isBookAlreadyOwned(item.title, owned)) return;
+      const key = normalizeSuggestionKey(item.title, item.author);
+      if (shownSuggestionKeys.has(key)) return;
+
+      let priority = Math.random() * 1.5;
+      let reason = `Destacado en ${item.genre}`;
+
+      if (genreFilter === 'for-you') {
+        const gStat = profile.genreStats[item.genre];
+        if (gStat) {
+          priority += gStat.score + (gStat.sum / gStat.count) * 2;
+          reason = `Basado en tus ${(gStat.sum / gStat.count).toFixed(1).replace('.', ',')}★ en ${item.genre}`;
+        }
+        const authorMatch = profile.rankedAuthors.find((a) =>
+          normalizeNameToken(a.author) === normalizeNameToken(item.author)
+        );
+        if (authorMatch) {
+          priority += 18;
+          reason = `Por tu valoración (${authorMatch.rating.toFixed(1).replace('.', ',')}★) a ${authorMatch.author}`;
+        }
+      } else {
+        reason = `Género: ${item.genre}`;
+      }
+
+      candidates.push({ item, key, priority, reason });
+    });
+
+    candidates.sort((a, b) => b.priority - a.priority);
+
+    // Ensure genre variety in "Para ti" mode
+    const picked = [];
+    if (genreFilter === 'for-you' && profile.rankedGenres.length >= 2) {
+      const perGenre = {};
+      for (const c of candidates) {
+        if (picked.length >= count) break;
+        const used = perGenre[c.item.genre] || 0;
+        if (used >= 2 && candidates.length > count) continue;
+        perGenre[c.item.genre] = used + 1;
+        picked.push(c);
+      }
+      for (const c of candidates) {
+        if (picked.length >= count) break;
+        if (!picked.includes(c)) picked.push(c);
+      }
+    } else {
+      picked.push(...candidates.slice(0, count));
+    }
+
+    return picked.map((c) => {
+      shownSuggestionKeys.add(c.key);
+      return formatSuggestionItem(c.item, c.reason);
+    });
+  }
+
+  async function fetchLiveSpanishSuggestions(genreFilter, limit = 6) {
+    const owned = getOwnedBookTitleSet();
+    const profile = getUserTasteProfile();
+    const results = [];
+
+    try {
+      let url = '';
+      let reason = '';
+      let fallbackGenre = genreFilter === 'for-you' ? 'Ficción' : genreFilter;
+
+      if (genreFilter === 'for-you' && profile.rankedAuthors.length > 0 && suggestionsLivePage % 2 === 1) {
+        const pickAuthor = profile.rankedAuthors[(suggestionsLivePage - 1) % profile.rankedAuthors.length];
+        url = `https://openlibrary.org/search.json?author=${encodeURIComponent(pickAuthor.author)}&language=spa&limit=15`;
+        reason = `Más títulos de ${pickAuthor.author} (${pickAuthor.rating.toFixed(1).replace('.', ',')}★)`;
+        const authorBook = state.books.find((b) => b.author === pickAuthor.author && b.genre);
+        if (authorBook) fallbackGenre = authorBook.genre;
+      } else {
+        const targetGenre = genreFilter !== 'for-you'
+          ? genreFilter
+          : (profile.rankedGenres[(suggestionsLivePage - 1) % Math.max(1, profile.rankedGenres.length)]?.genre || 'Ficción');
+        const subject = GENRE_OPENLIBRARY_SUBJECTS[targetGenre] || 'fiction';
+        fallbackGenre = targetGenre;
+        url = `https://openlibrary.org/search.json?subject=${encodeURIComponent(subject)}&language=spa&page=${suggestionsLivePage}&limit=20`;
+        reason = genreFilter === 'for-you'
+          ? `Descubrimiento en ${targetGenre}`
+          : `Género: ${targetGenre}`;
+      }
+
+      suggestionsLivePage += 1;
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = await res.json();
+      const docs = Array.isArray(data.docs) ? data.docs : [];
+
+      for (const doc of docs) {
+        if (results.length >= limit) break;
+        const title = (doc.title || '').trim();
+        const author = Array.isArray(doc.author_name) ? doc.author_name[0] : '';
+        if (!title || !author) continue;
+        if (isBookAlreadyOwned(title, owned)) continue;
+        const key = normalizeSuggestionKey(title, author);
+        if (shownSuggestionKeys.has(key)) continue;
+
+        const isbn = Array.isArray(doc.isbn) ? (doc.isbn.find((i) => /^97[89]/.test(i)) || doc.isbn[0] || '') : '';
+        const coverUrl = doc.cover_i
+          ? `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`
+          : (isbn ? `https://covers.openlibrary.org/b/isbn/${isbn}-M.jpg` : '');
+
+        shownSuggestionKeys.add(key);
+        results.push(formatSuggestionItem({
+          title,
+          author,
+          genre: fallbackGenre,
+          totalPages: Number(doc.number_of_pages_median) || 0,
+          isbn,
+          coverUrl,
+          synopsis: ''
+        }, reason));
+      }
+    } catch (err) {
+      console.warn('Error cargando sugerencias en vivo:', err);
+    }
+    return results;
+  }
+
+  function renderSuggestionsGenreBar() {
+    const bar = $('#suggestionsGenreBar');
+    if (!bar) return;
+    const pills = [
+      `<button type="button" class="tab-pill ${currentSuggestionGenre === 'for-you' ? 'active' : ''}" data-sug-genre="for-you">✨ Para ti</button>`,
+      ...SUGGESTION_GENRES.map((g) => `
+        <button type="button" class="tab-pill ${currentSuggestionGenre === g ? 'active' : ''}" data-sug-genre="${escapeHtml(g)}">${escapeHtml(g)}</button>
+      `)
+    ];
+    bar.innerHTML = pills.join('');
+  }
+
+  function renderSuggestionsGrid() {
+    const grid = $('#suggestionsGrid');
+    const subtitle = $('#suggestionsSubtitle');
+    if (!grid) return;
+
+    const profile = getUserTasteProfile();
+    if (subtitle) {
+      if (currentSuggestionGenre === 'for-you') {
+        if (profile.rankedGenres.length > 0) {
+          const topList = profile.rankedGenres.slice(0, 3).map((g) => g.genre).join(', ');
+          subtitle.textContent = `Basadas en tus ${profile.ratedCount} libro(s) valorado(s) · Tus géneros favoritos: ${topList}`;
+        } else {
+          subtitle.textContent = 'Valora tus libros con estrellas para afinar aún más las recomendaciones personalizadas';
+        }
+      } else {
+        subtitle.textContent = `Sugerencias seleccionadas del género ${currentSuggestionGenre}`;
+      }
+    }
+
+    if (!currentSuggestionsList.length) {
+      grid.innerHTML = `<div class="empty-state">Pulsa «Pedir más sugerencias» para descubrir nuevos títulos.</div>`;
+      return;
+    }
+
+    grid.innerHTML = currentSuggestionsList.map((item, idx) => `
+      <article class="book-card" data-suggestion-idx="${idx}">
+        <div class="book-card-top">
+          <div class="book-cover-wrap">${renderCoverHtml(item)}</div>
+          <div class="book-card-meta">
+            <div class="book-card-title">${escapeHtml(item.title)}</div>
+            <div class="book-card-author">${escapeHtml(item.author)}</div>
+            <span class="suggestion-reason-tag">✨ ${escapeHtml(item.reason)}</span>
+          </div>
+        </div>
+        ${item.synopsis ? `<p class="book-synopsis-preview">${escapeHtml(item.synopsis)}</p>` : '<p class="text-muted" style="font-size:0.78rem;">Pulsa para ver la ficha completa y consultar en Casa del Libro o Amazon.</p>'}
+        <div class="book-card-footer">
+          <span>${escapeHtml(item.genre)}</span>
+          <span>${item.totalPages ? `${item.totalPages} págs.` : 'Ver ficha →'}</span>
+        </div>
+      </article>
+    `).join('');
+  }
+
+  async function renderSuggestionsView(reset = false) {
+    renderSuggestionsGenreBar();
+    if (reset) {
+      currentSuggestionsList = [];
+      shownSuggestionKeys = new Set();
+      suggestionsLivePage = 1;
+      const initialBatch = pickCuratedBatch(currentSuggestionGenre, 6);
+      currentSuggestionsList = initialBatch;
+      renderSuggestionsGrid();
+      if (initialBatch.length < 4) {
+        await loadMoreSuggestions(false);
+      }
+    } else {
+      renderSuggestionsGrid();
+    }
+  }
+
+  async function loadMoreSuggestions(showFeedback = true) {
+    if (suggestionsLoading) return;
+    suggestionsLoading = true;
+    const topBtn = $('#moreSuggestionsBtn');
+    const botBtn = $('#moreSuggestionsBottomBtn');
+    if (topBtn) topBtn.textContent = '⏳ Buscando sugerencias...';
+    if (botBtn) botBtn.textContent = '⏳ Buscando más...';
+
+    try {
+      let added = pickCuratedBatch(currentSuggestionGenre, 6);
+      if (added.length < 6) {
+        const live = await fetchLiveSpanishSuggestions(currentSuggestionGenre, 6 - added.length);
+        added = [...added, ...live];
+      }
+      if (added.length > 0) {
+        currentSuggestionsList = [...currentSuggestionsList, ...added];
+        renderSuggestionsGrid();
+        if (showFeedback) toast(`Añadidas ${added.length} nuevas sugerencias`);
+      } else if (showFeedback) {
+        toast('No se encontraron más sugerencias nuevas en este momento');
+      }
+    } finally {
+      suggestionsLoading = false;
+      if (topBtn) topBtn.textContent = '🔄 Pedir más sugerencias';
+      if (botBtn) botBtn.textContent = '✨ Cargar más sugerencias';
+    }
+  }
+
+  function openSuggestionDetailModal(item) {
+    if (!item) return;
+    const query = [item.title, item.author].filter(Boolean).join(' ');
+    const casaUrl = `https://www.casadellibro.com/?query=${encodeURIComponent(query)}`;
+    const amazonUrl = `https://www.amazon.es/s?k=${encodeURIComponent(query)}`;
+
+    const metaItems = [
+      ['Género', item.genre || '—'],
+      ['Páginas', item.totalPages ? `${item.totalPages} págs.` : '—'],
+      ...(item.isbn ? [['ISBN', item.isbn]] : [])
+    ];
+
+    $('#suggestionDetailTitle').textContent = item.title;
+    $('#suggestionDetailBody').innerHTML = `
+      <div class="detail-hero">
+        <div class="detail-cover">${renderCoverHtml(item)}</div>
+        <div class="detail-header-info">
+          <div class="detail-title">${escapeHtml(item.title)}</div>
+          <div class="detail-author">${escapeHtml(item.author)}</div>
+          <div class="detail-badges">
+            <span class="suggestion-reason-tag">✨ ${escapeHtml(item.reason)}</span>
+          </div>
+          <div class="detail-meta-grid">
+            ${metaItems.map(([lbl, val]) => `
+              <div class="detail-meta-item">
+                <span class="detail-meta-label">${escapeHtml(lbl)}</span>
+                <strong>${escapeHtml(val)}</strong>
+              </div>
+            `).join('')}
+          </div>
+        </div>
+      </div>
+      ${item.synopsis ? `
+        <div class="detail-section">
+          <h3>Sinopsis</h3>
+          <p class="detail-synopsis">${escapeHtml(item.synopsis)}</p>
+        </div>` : ''}
+      <div class="suggestion-store-actions">
+        <a class="btn btn-secondary" href="${escapeHtml(casaUrl)}" target="_blank" rel="noopener noreferrer">📖 Ver en Casa del Libro</a>
+        <a class="btn btn-secondary" href="${escapeHtml(amazonUrl)}" target="_blank" rel="noopener noreferrer">🛒 Ver en Amazon.es</a>
+        <button type="button" class="btn btn-primary" id="addSuggestionToLibraryBtn">+ Añadir a «Por leer»</button>
+      </div>`;
+
+    $('#addSuggestionToLibraryBtn')?.addEventListener('click', () => {
+      addBook({
+        title: item.title,
+        author: item.author,
+        genre: item.genre,
+        totalPages: item.totalPages,
+        isbn: item.isbn,
+        coverUrl: item.coverUrl,
+        synopsis: item.synopsis,
+        status: 'to-read'
+      });
+      closeSuggestionDetailModal();
+      currentSuggestionsList = currentSuggestionsList.filter((s) => s.id !== item.id);
+      renderSuggestionsGrid();
+    });
+
+    $('#suggestionDetailModal').classList.remove('hidden');
+  }
+
+  function closeSuggestionDetailModal() {
+    $('#suggestionDetailModal')?.classList.add('hidden');
   }
 
   function renderStatsView() {
@@ -3006,6 +3541,29 @@
       }
     });
 
+    // Suggestions view interactions
+    $('#suggestionsGenreBar')?.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-sug-genre]');
+      if (!btn) return;
+      currentSuggestionGenre = btn.dataset.sugGenre;
+      renderSuggestionsView(true);
+    });
+
+    $('#moreSuggestionsBtn')?.addEventListener('click', () => loadMoreSuggestions(true));
+    $('#moreSuggestionsBottomBtn')?.addEventListener('click', () => loadMoreSuggestions(true));
+
+    $('#suggestionsGrid')?.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-suggestion-idx]');
+      if (!card) return;
+      const item = currentSuggestionsList[Number(card.dataset.suggestionIdx)];
+      if (item) openSuggestionDetailModal(item);
+    });
+
+    $('#closeSuggestionDetailBtn')?.addEventListener('click', closeSuggestionDetailModal);
+    $('#suggestionDetailModal')?.addEventListener('click', (e) => {
+      if (e.target === $('#suggestionDetailModal')) closeSuggestionDetailModal();
+    });
+
     // Book Modal
     $('#openAddModalBtn').addEventListener('click', () => openBookModal(null, true));
     $('#closeBookModalBtn').addEventListener('click', closeBookModal);
@@ -3225,6 +3783,7 @@
       if (e.key === 'Escape') {
         closeBookModal();
         closeBookDetailModal();
+        closeSuggestionDetailModal();
         closeFolderModal();
         closeScanner();
         $('#quickApiResults').classList.add('hidden');
