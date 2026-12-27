@@ -1,4 +1,4 @@
-const CACHE_NAME = 'exlibris-v1';
+const CACHE_NAME = 'exlibris-v2';
 const APP_SHELL = [
   './',
   './index.html',

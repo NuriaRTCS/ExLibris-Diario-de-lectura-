@@ -177,6 +177,7 @@
   let currentStatusFilter = 'all';
   let currentRatingFilter = 'all';
   let currentKindleFilter = 'all';
+  let currentPaperFilter = false;
   let currentFolderFilter = 'all';
   let currentFinishYearFilter = 'all';
   let currentFinishMonthFilter = 'all';
@@ -185,6 +186,7 @@
   let currentStatsTab = 'overview';
   let ratingStatsYear = 'all';
   let ratingStatsMonth = 'all';
+  let ratingStatsAuthor = 'all';
   let currentSuggestionGenre = 'for-you';
   let currentSuggestionsList = [];
   let shownSuggestionKeys = new Set();
@@ -210,6 +212,13 @@
     const m = String(d.getMonth() + 1).padStart(2, '0');
     const day = String(d.getDate()).padStart(2, '0');
     return `${y}-${m}-${day}`;
+  }
+
+  function formatDateES(isoStr) {
+    const s = String(isoStr || '').trim();
+    const m = s.match(/^(\d{4})-(\d{2})-(\d{2})/);
+    if (m) return `${m[3]}/${m[2]}/${m[1]}`;
+    return s;
   }
 
   function uid() {
@@ -515,6 +524,7 @@
       rating: parseRatingValue(input.rating),
       reread: Boolean(input.reread),
       kindleDownloaded: Boolean(input.kindleDownloaded),
+      paperBook: Boolean(input.paperBook),
       coverUrl: (input.coverUrl || '').trim(),
       synopsis: (input.synopsis || '').trim(),
       notes: (input.notes || '').trim(),
@@ -1304,6 +1314,7 @@
             <span class="status-badge status-${b.status}">${STATUS_LABELS[b.status]}</span>
             ${b.reread ? '<span class="book-reread-tag">🔁 Releído</span>' : ''}
             ${b.kindleDownloaded ? '<span class="book-kindle-tag">📱 En Kindle</span>' : ''}
+            ${b.paperBook ? '<span class="book-paper-tag">📖 Papel</span>' : ''}
             ${seriesLabel ? `<span class="book-series-tag">📖 ${escapeHtml(seriesLabel)}</span>` : ''}
             ${folderTag}
           </div>
@@ -1333,6 +1344,7 @@
           ${seriesLabel ? `<span class="book-series-tag">📖 ${escapeHtml(seriesLabel)}</span>` : ''}
           ${b.reread ? '<span class="book-reread-tag">🔁 Releído</span>' : ''}
           ${b.kindleDownloaded ? '<span class="book-kindle-tag">📱 En Kindle</span>' : ''}
+          ${b.paperBook ? '<span class="book-paper-tag">📖 Papel</span>' : ''}
           ${folderTag}
           <span class="status-badge status-${b.status}">${STATUS_LABELS[b.status]}</span>
           <span class="book-list-pages">${b.totalPages ? b.totalPages + ' págs.' : '—'}</span>
@@ -1504,6 +1516,7 @@
     $('#countAbandoned').textContent = state.books.filter((b) => b.status === 'abandoned').length;
     if ($('#countKindle')) $('#countKindle').textContent = state.books.filter((b) => b.kindleDownloaded).length;
     if ($('#countNoKindle')) $('#countNoKindle').textContent = state.books.filter((b) => !b.kindleDownloaded).length;
+    if ($('#countPaper')) $('#countPaper').textContent = state.books.filter((b) => b.paperBook).length;
 
     renderFolderBar();
 
@@ -1533,6 +1546,9 @@
       list = list.filter((b) => Boolean(b.kindleDownloaded));
     } else if (currentKindleFilter === 'no') {
       list = list.filter((b) => !b.kindleDownloaded);
+    }
+    if (currentPaperFilter) {
+      list = list.filter((b) => Boolean(b.paperBook));
     }
     if (currentFolderFilter === 'none') {
       list = list.filter((b) => !b.folderId);
@@ -1638,9 +1654,41 @@
     const allRatedBooks = state.books.filter((b) => Number(b.rating) > 0);
     const getRatingDate = (b) => (b.finishDate || b.startDate || '').trim();
 
+    // Populate author dropdown from all rated books
+    const authorSelect = $('#ratingStatsAuthorSelect');
+    const authorMap = new Map();
+    allRatedBooks.forEach((b) => {
+      const a = (b.author || '').trim();
+      if (!a) return;
+      const cur = authorMap.get(a) || { sum: 0, count: 0 };
+      cur.sum += Number(b.rating);
+      cur.count += 1;
+      authorMap.set(a, cur);
+    });
+    const sortedAuthors = Array.from(authorMap.entries()).sort((a, b) =>
+      getAuthorSurnameKey(a[0]).localeCompare(getAuthorSurnameKey(b[0]), 'es')
+      || a[0].localeCompare(b[0], 'es')
+    );
+    if (ratingStatsAuthor !== 'all' && !authorMap.has(ratingStatsAuthor)) {
+      ratingStatsAuthor = 'all';
+    }
+    if (authorSelect) {
+      authorSelect.innerHTML = [
+        `<option value="all" ${ratingStatsAuthor === 'all' ? 'selected' : ''}>Todos los autores (${allRatedBooks.length})</option>`,
+        ...sortedAuthors.map(([author, d]) => {
+          const avgStr = (d.sum / d.count).toFixed(1).replace('.', ',');
+          return `<option value="${escapeHtml(author)}" ${ratingStatsAuthor === author ? 'selected' : ''}>${escapeHtml(author)} (${d.count} · ${avgStr} ★)</option>`;
+        })
+      ].join('');
+    }
+
+    const authorFilteredRated = ratingStatsAuthor === 'all'
+      ? allRatedBooks
+      : allRatedBooks.filter((b) => (b.author || '').trim() === ratingStatsAuthor);
+
     const yearCounts = {};
     let undatedCount = 0;
-    allRatedBooks.forEach((b) => {
+    authorFilteredRated.forEach((b) => {
       const d = getRatingDate(b);
       if (/^\d{4}-\d{2}/.test(d)) {
         const y = d.slice(0, 4);
@@ -1663,7 +1711,7 @@
     let monthsHtml = '';
     if (ratingStatsYear !== 'all' && ratingStatsYear !== 'none') {
       const monthCounts = {};
-      allRatedBooks.forEach((b) => {
+      authorFilteredRated.forEach((b) => {
         const d = getRatingDate(b);
         if (d.startsWith(`${ratingStatsYear}-`) && /^\d{4}-\d{2}/.test(d)) {
           const m = d.slice(5, 7);
@@ -1699,7 +1747,7 @@
         bar.innerHTML = `
           <div class="date-filter-row">
             <span class="folder-label">📅 Año:</span>
-            <button type="button" class="folder-pill ${ratingStatsYear === 'all' ? 'active' : ''}" data-rating-year="all">Todos <span class="pill-count">${allRatedBooks.length}</span></button>
+            <button type="button" class="folder-pill ${ratingStatsYear === 'all' ? 'active' : ''}" data-rating-year="all">Todos <span class="pill-count">${authorFilteredRated.length}</span></button>
             ${yearPills}
             ${undatedPill}
           </div>
@@ -1711,27 +1759,30 @@
       }
     }
 
-    let ratedBooks = allRatedBooks;
+    let ratedBooks = authorFilteredRated;
     if (ratingStatsYear === 'none') {
-      ratedBooks = allRatedBooks.filter((b) => !/^\d{4}-\d{2}/.test(getRatingDate(b)));
+      ratedBooks = authorFilteredRated.filter((b) => !/^\d{4}-\d{2}/.test(getRatingDate(b)));
     } else if (ratingStatsYear !== 'all') {
       const prefix = ratingStatsMonth !== 'all'
         ? `${ratingStatsYear}-${ratingStatsMonth}`
         : `${ratingStatsYear}-`;
-      ratedBooks = allRatedBooks.filter((b) => getRatingDate(b).startsWith(prefix));
+      ratedBooks = authorFilteredRated.filter((b) => getRatingDate(b).startsWith(prefix));
     }
 
     const overallAvg = ratedBooks.length
       ? (ratedBooks.reduce((s, b) => s + Number(b.rating), 0) / ratedBooks.length).toFixed(2)
       : '—';
 
-    const periodLabel = ratingStatsYear === 'all'
+    const basePeriodLabel = ratingStatsYear === 'all'
       ? 'Media general'
       : ratingStatsYear === 'none'
         ? 'Media sin fecha de lectura'
         : ratingStatsMonth === 'all'
           ? `Media en ${ratingStatsYear}`
           : `Media en ${MONTHS_FULL_ES[parseInt(ratingStatsMonth, 10) - 1] || ratingStatsMonth} ${ratingStatsYear}`;
+    const periodLabel = ratingStatsAuthor === 'all'
+      ? basePeriodLabel
+      : `${basePeriodLabel} · ${ratingStatsAuthor}`;
 
     const genreRatings = {};
     ratedBooks.forEach((b) => {
@@ -1775,7 +1826,7 @@
           <div class="rating-books-title">📚 Libros incluidos en esta media (${sortedRatedBooks.length})</div>
           <div class="rating-books-list">
             ${sortedRatedBooks.map((b) => {
-              const d = getRatingDate(b);
+              const d = formatDateES(getRatingDate(b));
               const metaParts = [b.author, b.genre || null, d || null].filter(Boolean);
               return `
                 <div class="rating-book-row" data-edit-id="${b.id}">
@@ -2057,22 +2108,44 @@
     const wantedWords = normalizeNameToken(searchTitle).split(/\s+/).filter((w) => w.length >= 3);
 
     const pickVerifiedDoc = (docs) => {
+      const normSearchTitle = normalizeNameToken(searchTitle);
+      const bannedRe = /\b(summary|study guide|resumen|analysis|workbook|trivia|sparknotes|cliffsnotes|companion|critique|guia de lectura)\b/i;
+      let best = null;
+      let bestScore = 0;
+
       for (const doc of docs) {
         if (!doc.cover_i) continue;
+        const rawDocTitle = String(doc.title || '');
+        if (bannedRe.test(rawDocTitle)) continue;
         const docAuthors = Array.isArray(doc.author_name) ? doc.author_name.map(normalizeNameToken).join(' ') : '';
         if (normWantedAuthor && !docAuthors.includes(normWantedAuthor)) continue;
-        const docTitle = normalizeNameToken(doc.title || '');
-        if (wantedWords.length) {
+
+        const docTitle = normalizeNameToken(rawDocTitle);
+        if (!docTitle) continue;
+        if (docTitle.length > normSearchTitle.length * 2.2) continue;
+
+        let score = 0;
+        if (docTitle === normSearchTitle) {
+          score = 100;
+        } else if (wantedWords.length) {
           const matches = wantedWords.filter((w) => docTitle.includes(w)).length;
-          if (matches / wantedWords.length < 0.5) continue;
+          const ratio = matches / wantedWords.length;
+          if (ratio < 0.8) continue;
+          score = Math.round(ratio * 80);
+        } else {
+          continue;
         }
-        const verifiedIsbn = Array.isArray(doc.isbn) ? (doc.isbn.find((i) => /^97[89]/.test(i)) || '') : '';
-        return {
-          coverUrl: `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`,
-          isbn: verifiedIsbn
-        };
+
+        if (score > bestScore) {
+          bestScore = score;
+          const verifiedIsbn = Array.isArray(doc.isbn) ? (doc.isbn.find((i) => /^97[89]/.test(i)) || '') : '';
+          best = {
+            coverUrl: `https://covers.openlibrary.org/b/id/${doc.cover_i}-M.jpg`,
+            isbn: verifiedIsbn
+          };
+        }
       }
-      return null;
+      return best;
     };
 
     try {
@@ -2785,9 +2858,9 @@
       ...(book.secondaryGenre ? [['Género secundario', book.secondaryGenre]] : []),
       ['Páginas', pagesText],
       ['ISBN', book.isbn || '—'],
-      ...(book.addedDate ? [['Fecha de inclusión', book.addedDate]] : []),
-      ...(book.startDate ? [['Inicio', book.startDate]] : []),
-      ...(book.finishDate ? [['Fin', book.finishDate]] : [])
+      ...(book.addedDate ? [['Fecha de inclusión', formatDateES(book.addedDate)]] : []),
+      ...(book.startDate ? [['Inicio', formatDateES(book.startDate)]] : []),
+      ...(book.finishDate ? [['Fin', formatDateES(book.finishDate)]] : [])
     ];
 
     $('#detailModalTitle').textContent = book.title;
@@ -2801,6 +2874,7 @@
             <span class="status-badge status-${book.status}">${STATUS_LABELS[book.status]}</span>
             ${book.reread ? '<span class="book-reread-tag">🔁 Releído</span>' : ''}
             ${book.kindleDownloaded ? '<span class="book-kindle-tag">📱 En Kindle</span>' : ''}
+            ${book.paperBook ? '<span class="book-paper-tag">📖 Papel</span>' : ''}
             ${seriesLabel ? `<span class="book-series-tag">📖 ${escapeHtml(seriesLabel)}</span>` : ''}
             ${folderTag}
             <span>${renderStars(book.rating)}</span>
@@ -2862,6 +2936,7 @@
     $('#bookCoverUrl').value = b.coverUrl || '';
     $('#bookReread').checked = Boolean(b.reread);
     $('#bookKindleDownloaded').checked = Boolean(b.kindleDownloaded);
+    $('#bookPaper').checked = Boolean(b.paperBook);
     $('#bookSynopsis').value = b.synopsis || '';
     $('#bookNotes').value = b.notes || '';
     setStarPicker(b.rating || 0);
@@ -2925,7 +3000,7 @@
     const headers = ['Título', 'Autor', 'Estado', 'Género', 'Páginas', 'Página actual', 'Valoración', 'ISBN', 'Inicio', 'Fin', 'Notas'];
     const rows = state.books.map((b) => [
       b.title, b.author, STATUS_LABELS[b.status] || b.status, b.genre,
-      b.totalPages, b.currentPage, b.rating, b.isbn, b.startDate, b.finishDate, b.notes
+      b.totalPages, b.currentPage, b.rating, b.isbn, formatDateES(b.startDate), formatDateES(b.finishDate), b.notes
     ].map(csvEscape).join(','));
 
     const csv = '\uFEFF' + [headers.join(','), ...rows].join('\n');
@@ -3323,6 +3398,14 @@
       renderLibrary();
     });
 
+    $('#libraryPaperBtn')?.addEventListener('click', () => {
+      currentPaperFilter = !currentPaperFilter;
+      const btn = $('#libraryPaperBtn');
+      btn.classList.toggle('active', currentPaperFilter);
+      btn.setAttribute('aria-pressed', String(currentPaperFilter));
+      renderLibrary();
+    });
+
     $('#libraryFilterInput').addEventListener('input', (e) => {
       currentSearchFilter = e.target.value;
       renderLibrary();
@@ -3618,6 +3701,11 @@
       });
     });
 
+    $('#ratingStatsAuthorSelect')?.addEventListener('change', (e) => {
+      ratingStatsAuthor = e.target.value;
+      renderRatingStatsSection();
+    });
+
     $('#ratingStatsFilterBar')?.addEventListener('click', (e) => {
       const yearBtn = e.target.closest('[data-rating-year]');
       if (yearBtn) {
@@ -3771,6 +3859,7 @@
         rating: $('#bookRating').value,
         reread: $('#bookReread').checked,
         kindleDownloaded: $('#bookKindleDownloaded').checked,
+        paperBook: $('#bookPaper').checked,
         coverUrl: $('#bookCoverUrl').value,
         synopsis: $('#bookSynopsis').value,
         notes: $('#bookNotes').value

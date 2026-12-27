@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="./styles.css?v=20261227" />
 </head>
 <body>
   <div class="app-shell">
@@ -238,6 +238,9 @@
             <button type="button" class="tab-pill" id="libraryNoKindleBtn" aria-pressed="false">
               NO Kindle <span class="pill-count" id="countNoKindle">0</span>
             </button>
+            <button type="button" class="tab-pill" id="libraryPaperBtn" aria-pressed="false">
+              📖 Papel <span class="pill-count" id="countPaper">0</span>
+            </button>
           </div>
 
           <!-- Folders Bar -->
@@ -296,7 +299,15 @@
             </article>
 
             <article class="card stats-card stats-card-wide hidden" data-stats-section="ratings">
-              <h3>⭐ Valoración media</h3>
+              <div class="rating-card-head">
+                <h3>⭐ Valoración media</h3>
+                <div class="rating-author-filter-wrap">
+                  <label for="ratingStatsAuthorSelect">Autor:</label>
+                  <select id="ratingStatsAuthorSelect">
+                    <option value="all">Todos los autores</option>
+                  </select>
+                </div>
+              </div>
               <div class="reading-date-filter-bar hidden" id="ratingStatsFilterBar" aria-label="Filtrar valoración media por año y mes"></div>
               <div id="ratingStatsContainer"></div>
             </article>
@@ -592,11 +603,15 @@
         <div class="checkbox-row">
           <label class="checkbox-field" for="bookReread">
             <input type="checkbox" id="bookReread" />
-            <span>🔁 Marcar como libro releído</span>
+            <span>🔁 Libro releído</span>
           </label>
           <label class="checkbox-field" for="bookKindleDownloaded">
             <input type="checkbox" id="bookKindleDownloaded" />
-            <span>📱 Marcar libro descargado en Kindle</span>
+            <span>📱 Libro descargado en Kindle</span>
+          </label>
+          <label class="checkbox-field" for="bookPaper">
+            <input type="checkbox" id="bookPaper" />
+            <span>📖 Libro en papel</span>
           </label>
         </div>
 
@@ -706,6 +721,6 @@
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script src="./app.js"></script>
+  <script src="./app.js?v=20261227"></script>
 </body>
 </html>

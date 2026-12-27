@@ -1307,6 +1307,37 @@ button, input, select, textarea { font: inherit; color: inherit; }
 .stats-card h3 { font-size: 1.12rem; margin-bottom: 16px; }
 .stats-card-wide { grid-column: 1 / -1; }
 
+.rating-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.rating-card-head h3 {
+  margin-bottom: 0;
+}
+
+.rating-author-filter-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 0.85rem;
+  color: var(--text-secondary);
+}
+
+.rating-author-filter-wrap select {
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-page);
+  color: var(--text-primary);
+  font-size: 0.85rem;
+  max-width: 280px;
+}
+
 .rating-stats-layout {
   display: grid;
   grid-template-columns: 220px 1fr;
@@ -1920,6 +1951,20 @@ button, input, select, textarea { font: inherit; color: inherit; }
   font-weight: 600;
   color: var(--amber);
   background: var(--amber-soft);
+  padding: 1px 7px;
+  border-radius: 6px;
+  width: fit-content;
+}
+
+.book-paper-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  background: var(--bg-surface-alt);
+  border: 1px solid var(--border-strong);
   padding: 1px 7px;
   border-radius: 6px;
   width: fit-content;
