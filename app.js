@@ -221,6 +221,21 @@
     return s;
   }
 
+  function parseDateInputToISO(val) {
+    const s = String(val || '').trim();
+    if (!s) return '';
+    const iso = s.match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (iso) return s;
+    const es = s.match(/^(\d{1,2})[\/\-](\d{1,2})[\/\-](\d{4})$/);
+    if (es) {
+      const dd = es[1].padStart(2, '0');
+      const mm = es[2].padStart(2, '0');
+      const yyyy = es[3];
+      return `${yyyy}-${mm}-${dd}`;
+    }
+    return '';
+  }
+
   function uid() {
     return Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
   }
@@ -2927,11 +2942,12 @@
     $('#bookTotalPages').value = b.totalPages || '';
     $('#bookCurrentPage').value = b.currentPage || '';
     $('#bookIsbn').value = b.isbn || '';
-    $('#bookAddedDate').value = isNew
+    const resolvedAddedIso = isNew
       ? todayISO()
       : (b.addedDate !== undefined ? b.addedDate : (b.createdAt ? new Date(b.createdAt).toISOString().slice(0, 10) : ''));
-    $('#bookStartDate').value = b.startDate || '';
-    $('#bookFinishDate').value = b.finishDate || '';
+    $('#bookAddedDate').value = formatDateES(resolvedAddedIso);
+    $('#bookStartDate').value = formatDateES(b.startDate || '');
+    $('#bookFinishDate').value = formatDateES(b.finishDate || '');
     $('#bookCoverUrl').value = b.coverUrl || '';
     $('#bookReread').checked = Boolean(b.reread);
     $('#bookKindleDownloaded').checked = Boolean(b.kindleDownloaded);
@@ -2947,7 +2963,141 @@
   }
 
   function closeBookModal() {
+    closeBookDatePicker();
     $('#bookModal').classList.add('hidden');
+  }
+
+  // Custom Status-Highlighted Calendar Picker for Start / Finish / Added dates
+  let activeDatePickerInput = null;
+  let calViewYear = CURRENT_YEAR;
+  let calViewMonth = new Date().getMonth();
+
+  function buildStatusDateMap() {
+    const map = new Map();
+    const addEntry = (iso, status, title) => {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(iso || '')) return;
+      if (!['reading', 'abandoned', 'read'].includes(status)) return;
+      if (!map.has(iso)) map.set(iso, { statuses: new Set(), items: [] });
+      const entry = map.get(iso);
+      entry.statuses.add(status);
+      entry.items.push(`${STATUS_LABELS[status]}: ${title}`);
+    };
+    state.books.forEach((b) => {
+      if (b.status === 'reading' || b.status === 'abandoned' || b.status === 'read') {
+        if (b.startDate) addEntry(b.startDate, b.status, b.title);
+        if (b.finishDate && b.finishDate !== b.startDate) addEntry(b.finishDate, b.status, b.title);
+      }
+    });
+    return map;
+  }
+
+  function positionDatePickerPopover(inputEl) {
+    const pop = $('#bookDatePickerPopover');
+    if (!pop || !inputEl) return;
+    const rect = inputEl.getBoundingClientRect();
+    const popW = 288;
+    const popH = 320;
+    let left = rect.left;
+    if (left + popW > window.innerWidth - 12) {
+      left = Math.max(12, window.innerWidth - popW - 12);
+    }
+    let top = rect.bottom + 6;
+    if (top + popH > window.innerHeight - 12) {
+      top = Math.max(12, rect.top - popH - 6);
+    }
+    pop.style.left = `${Math.round(left)}px`;
+    pop.style.top = `${Math.round(top)}px`;
+  }
+
+  function renderBookDatePicker() {
+    const pop = $('#bookDatePickerPopover');
+    if (!pop || !activeDatePickerInput) return;
+
+    const selectedIso = parseDateInputToISO(activeDatePickerInput.value);
+    const today = todayISO();
+    const statusMap = buildStatusDateMap();
+
+    const firstDay = new Date(calViewYear, calViewMonth, 1);
+    const startWeekday = (firstDay.getDay() + 6) % 7; // Monday = 0
+    const daysInMonth = new Date(calViewYear, calViewMonth + 1, 0).getDate();
+
+    const cells = [];
+    for (let i = 0; i < startWeekday; i++) {
+      cells.push('<span class="cal-day cal-day-empty"></span>');
+    }
+
+    const mmStr = String(calViewMonth + 1).padStart(2, '0');
+    for (let d = 1; d <= daysInMonth; d++) {
+      const ddStr = String(d).padStart(2, '0');
+      const iso = `${calViewYear}-${mmStr}-${ddStr}`;
+      const info = statusMap.get(iso);
+
+      const classes = ['cal-day'];
+      if (iso === today) classes.push('cal-day-today');
+      if (iso === selectedIso) classes.push('cal-day-selected');
+
+      let dotsHtml = '';
+      let titleAttr = '';
+      if (info) {
+        // Priority for cell background: reading (orange) > abandoned (red) > read (green)
+        if (info.statuses.has('reading')) classes.push('cal-day-reading');
+        else if (info.statuses.has('abandoned')) classes.push('cal-day-abandoned');
+        else if (info.statuses.has('read')) classes.push('cal-day-read');
+
+        if (info.statuses.size > 1) {
+          const dots = [];
+          if (info.statuses.has('reading')) dots.push('<span class="cal-dot cal-dot-reading"></span>');
+          if (info.statuses.has('abandoned')) dots.push('<span class="cal-dot cal-dot-abandoned"></span>');
+          if (info.statuses.has('read')) dots.push('<span class="cal-dot cal-dot-read"></span>');
+          dotsHtml = `<span class="cal-dots">${dots.join('')}</span>`;
+        }
+        titleAttr = ` title="${escapeHtml(info.items.join(' | '))}"`;
+      }
+
+      cells.push(`<button type="button" class="${classes.join(' ')}" data-cal-iso="${iso}"${titleAttr}><span>${d}</span>${dotsHtml}</button>`);
+    }
+
+    pop.innerHTML = `
+      <div class="cal-header">
+        <button type="button" class="cal-nav-btn" data-cal-nav="-1" aria-label="Mes anterior">‹</button>
+        <span class="cal-month-label">${MONTHS_FULL_ES[calViewMonth]} ${calViewYear}</span>
+        <button type="button" class="cal-nav-btn" data-cal-nav="1" aria-label="Mes siguiente">›</button>
+      </div>
+      <div class="cal-weekdays">
+        <span>L</span><span>M</span><span>X</span><span>J</span><span>V</span><span>S</span><span>D</span>
+      </div>
+      <div class="cal-grid">${cells.join('')}</div>
+      <div class="cal-footer">
+        <div class="cal-legend">
+          <span class="cal-legend-item"><span class="cal-dot cal-dot-reading"></span>Leyendo</span>
+          <span class="cal-legend-item"><span class="cal-dot cal-dot-abandoned"></span>Aband.</span>
+          <span class="cal-legend-item"><span class="cal-dot cal-dot-read"></span>Leído</span>
+        </div>
+        <button type="button" class="btn btn-ghost btn-xs" data-cal-iso="${today}">Hoy</button>
+      </div>`;
+  }
+
+  function openBookDatePicker(inputEl) {
+    if (!inputEl) return;
+    activeDatePickerInput = inputEl;
+    const currentIso = parseDateInputToISO(inputEl.value);
+    if (currentIso) {
+      calViewYear = Number(currentIso.slice(0, 4));
+      calViewMonth = Number(currentIso.slice(5, 7)) - 1;
+    } else {
+      const now = new Date();
+      calViewYear = now.getFullYear();
+      calViewMonth = now.getMonth();
+    }
+    const pop = $('#bookDatePickerPopover');
+    renderBookDatePicker();
+    pop.classList.remove('hidden');
+    positionDatePickerPopover(inputEl);
+  }
+
+  function closeBookDatePicker() {
+    activeDatePickerInput = null;
+    $('#bookDatePickerPopover')?.classList.add('hidden');
   }
 
   // ========================================================================
@@ -3763,7 +3913,42 @@
     ].forEach(([btnSel, inputSel]) => {
       $(btnSel).addEventListener('click', () => {
         $(inputSel).value = '';
+        if (activeDatePickerInput === $(inputSel)) closeBookDatePicker();
       });
+    });
+
+    ['#bookStartDate', '#bookFinishDate', '#bookAddedDate'].forEach((sel) => {
+      const el = $(sel);
+      if (!el) return;
+      el.addEventListener('click', (e) => {
+        e.stopPropagation();
+        openBookDatePicker(el);
+      });
+      el.addEventListener('focus', () => openBookDatePicker(el));
+    });
+
+    $('#bookDatePickerPopover')?.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const navBtn = e.target.closest('[data-cal-nav]');
+      if (navBtn) {
+        const delta = Number(navBtn.dataset.calNav);
+        calViewMonth += delta;
+        if (calViewMonth < 0) { calViewMonth = 11; calViewYear -= 1; }
+        else if (calViewMonth > 11) { calViewMonth = 0; calViewYear += 1; }
+        renderBookDatePicker();
+        return;
+      }
+      const dayBtn = e.target.closest('[data-cal-iso]');
+      if (dayBtn && activeDatePickerInput) {
+        activeDatePickerInput.value = formatDateES(dayBtn.dataset.calIso);
+        closeBookDatePicker();
+      }
+    });
+
+    document.addEventListener('click', (e) => {
+      if (!e.target.closest('#bookDatePickerPopover') && !e.target.closest('.date-picker-input')) {
+        closeBookDatePicker();
+      }
     });
 
     $('#starPicker').addEventListener('click', (e) => {
@@ -3824,16 +4009,17 @@
     // Auto-sync status/dates inside modal
     $('#bookStatus').addEventListener('change', (e) => {
       const st = e.target.value;
+      const todayFormatted = formatDateES(todayISO());
       if (st === 'to-read') {
         $('#bookStartDate').value = '';
         $('#bookFinishDate').value = '';
       } else if (st === 'reading') {
-        $('#bookStartDate').value = todayISO();
+        $('#bookStartDate').value = todayFormatted;
       } else if (st === 'read') {
-        $('#bookFinishDate').value = todayISO();
+        $('#bookFinishDate').value = todayFormatted;
         if ($('#bookTotalPages').value) $('#bookCurrentPage').value = $('#bookTotalPages').value;
       } else if (st === 'abandoned') {
-        $('#bookFinishDate').value = todayISO();
+        $('#bookFinishDate').value = todayFormatted;
       }
     });
 
@@ -3852,9 +4038,9 @@
         totalPages: $('#bookTotalPages').value,
         currentPage: $('#bookCurrentPage').value,
         isbn: $('#bookIsbn').value,
-        addedDate: $('#bookAddedDate').value,
-        startDate: $('#bookStartDate').value,
-        finishDate: $('#bookFinishDate').value,
+        addedDate: parseDateInputToISO($('#bookAddedDate').value),
+        startDate: parseDateInputToISO($('#bookStartDate').value),
+        finishDate: parseDateInputToISO($('#bookFinishDate').value),
         rating: $('#bookRating').value,
         reread: $('#bookReread').checked,
         kindleDownloaded: $('#bookKindleDownloaded').checked,
@@ -3961,6 +4147,7 @@
     // Keyboard shortcuts
     document.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
+        closeBookDatePicker();
         closeBookModal();
         closeBookDetailModal();
         closeSuggestionDetailModal();

@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;0,9..144,700;1,9..144,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./styles.css?v=20261227" />
+  <link rel="stylesheet" href="./styles.css?v=20261227b" />
 </head>
 <body>
   <div class="app-shell">
@@ -559,14 +559,14 @@
           <div class="form-group">
             <label for="bookStartDate">Inicio</label>
             <div class="date-clear-wrap">
-              <input type="date" id="bookStartDate" />
+              <input type="text" id="bookStartDate" class="date-picker-input" placeholder="DD/MM/AAAA" autocomplete="off" />
               <button type="button" class="icon-btn clear-input-btn" id="clearStartDateBtn" title="Borrar fecha de inicio" aria-label="Borrar fecha de inicio">✕</button>
             </div>
           </div>
           <div class="form-group">
             <label for="bookFinishDate">Fin</label>
             <div class="date-clear-wrap">
-              <input type="date" id="bookFinishDate" />
+              <input type="text" id="bookFinishDate" class="date-picker-input" placeholder="DD/MM/AAAA" autocomplete="off" />
               <button type="button" class="icon-btn clear-input-btn" id="clearFinishDateBtn" title="Borrar fecha de fin" aria-label="Borrar fecha de fin">✕</button>
             </div>
           </div>
@@ -590,7 +590,7 @@
           <div class="form-group">
             <label for="bookAddedDate">Fecha de inclusión</label>
             <div class="date-clear-wrap">
-              <input type="date" id="bookAddedDate" />
+              <input type="text" id="bookAddedDate" class="date-picker-input" placeholder="DD/MM/AAAA" autocomplete="off" />
               <button type="button" class="icon-btn clear-input-btn" id="clearAddedDateBtn" title="Borrar fecha de inclusión" aria-label="Borrar fecha de inclusión">✕</button>
             </div>
           </div>
@@ -718,9 +718,12 @@
     </div>
   </div>
 
+  <!-- Custom Calendar Popover (Highlighted by Reading Status) -->
+  <div class="calendar-popover hidden" id="bookDatePickerPopover" role="dialog" aria-label="Seleccionar fecha"></div>
+
   <!-- Toast Container -->
   <div class="toast-container" id="toastContainer" aria-live="polite"></div>
 
-  <script src="./app.js?v=20261227"></script>
+  <script src="./app.js?v=20261227b"></script>
 </body>
 </html>
