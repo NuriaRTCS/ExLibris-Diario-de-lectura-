@@ -1666,8 +1666,7 @@
       authorMap.set(a, cur);
     });
     const sortedAuthors = Array.from(authorMap.entries()).sort((a, b) =>
-      getAuthorSurnameKey(a[0]).localeCompare(getAuthorSurnameKey(b[0]), 'es')
-      || a[0].localeCompare(b[0], 'es')
+      a[0].localeCompare(b[0], 'es', { sensitivity: 'base' })
     );
     if (ratingStatsAuthor !== 'all' && !authorMap.has(ratingStatsAuthor)) {
       ratingStatsAuthor = 'all';
